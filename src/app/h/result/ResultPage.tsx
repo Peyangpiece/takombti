@@ -42,6 +42,7 @@ import {
   fewDataMessage,
   selfSummaryLabel,
 } from "@/lib/describe";
+import { SuspendedNotice } from "@/components/Suspended";
 import { AskAgain, PreviousCompare } from "./AskAgain";
 import { ResultShare } from "./ResultShare";
 
@@ -135,6 +136,8 @@ export function ResultPage() {
         }
       />
 
+      {view.suspended && <SuspendedNotice />}
+
       {/* パソコンでは 2 列：左にタイプと 4 つの軸（スクロールしても残す）、右にくわしい中身 */}
       <div className="result-grid">
         <div className={`result-side stack${result.self ? " tall" : ""}`}>
@@ -146,13 +149,15 @@ export function ResultPage() {
             lead={`${view.nickname}は友達 ${result.n} 人から見ると`}
           />
           {/* 気分が高いうちにシェアできるよう、カードのすぐ下からシェアの欄へ飛べるようにする */}
-          <button
-            type="button"
-            className="btn secondary"
-            onClick={() => scrollToId("share")}
-          >
-            結果をシェアする
-          </button>
+          {!view.suspended && (
+            <button
+              type="button"
+              className="btn secondary"
+              onClick={() => scrollToId("share")}
+            >
+              結果をシェアする
+            </button>
+          )}
           {/* 長いページなので、見たいところへ飛べる帯を置く（スマホだけ。URL の # は書きかえない。§8.2） */}
           <nav className="jump-nav" aria-label="結果のもくじ">
             {(
@@ -385,12 +390,16 @@ export function ResultPage() {
                 <p key={i}>{p}</p>
               ))}
             </div>
-            <p className="muted small">友達から見たあるある</p>
-            <div className="aruaru" aria-label="友達から見たあるある">
+            <p className="muted small">{type.name}タイプのあるある</p>
+            <div className="aruaru" aria-label={`${type.name}タイプのあるある`}>
               {type.aruaru.map((a) => (
                 <span key={a}>#{a}</span>
               ))}
             </div>
+            <p className="muted small">
+              ここは、{type.name}
+              タイプに共通の読み物です。友達がこう答えたわけではありません。
+            </p>
           </section>
 
           <section id="sec-strengths" className="card stack">
@@ -458,19 +467,21 @@ export function ResultPage() {
             />
           )}
 
-          <section id="share" className="card stack">
-            <GuideTitle tako="ESFP" as="h2">
-              シェア
-            </GuideTitle>
-            <ResultShare
-              hostKey={state.hostKey}
-              code={result.type}
-              selfType={shareableSelfType(result.self)}
-              n={result.n}
-              shareId={view.shareId}
-              onShareChange={() => void reload()}
-            />
-          </section>
+          {!view.suspended && (
+            <section id="share" className="card stack">
+              <GuideTitle tako="ESFP" as="h2">
+                シェア
+              </GuideTitle>
+              <ResultShare
+                hostKey={state.hostKey}
+                code={result.type}
+                selfType={shareableSelfType(result.self)}
+                n={result.n}
+                shareId={view.shareId}
+                onShareChange={() => void reload()}
+              />
+            </section>
+          )}
 
           {/* スペシャルな画像は応援した人だけ。「応援する」を押しただけなら応援の欄の 2 段目に、支払いが済んだらここに出す */}
           {view.premium && <SpecialShare hostKey={state.hostKey} />}

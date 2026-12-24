@@ -1,6 +1,7 @@
 "use client";
 import { Header, LoadError, Loading, MissingHost } from "@/components/Shell";
-import { InviteShare, KeepHostLink } from "@/components/InviteShare";
+import { InviteShare, KeepHostLink, sendGoal } from "@/components/InviteShare";
+import { SuspendedHost } from "@/components/Suspended";
 import { useHost } from "@/components/useHost";
 import { SelfPrompt } from "@/components/SelfPrompt";
 
@@ -10,17 +11,24 @@ export function SharePage() {
   if (state.kind === "error") return <LoadError />;
   if (state.kind !== "ready") return <MissingHost />;
   const { view, hostKey } = state;
+  if (view.suspended) return <SuspendedHost hostKey={hostKey} />;
   return (
     <main className="page stack">
       <Header />
       <h1 style={{ marginTop: 8 }}>友達にリンクを送ろう</h1>
       <p>
-        <b>{view.targetCount} 人</b>が答えたら、結果が出ます。
+        先に答えた <b>{view.targetCount} 人</b>で結果が出ます。
         {view.responseCount >= view.targetCount
           ? "もう全員そろっています。"
           : view.responseCount > 0 &&
             `いま ${view.responseCount} 人が答え終わりました（あと ${view.targetCount - view.responseCount} 人）。`}
       </p>
+      {view.status === "open" && view.responseCount === 0 && (
+        <p>
+          <b>{sendGoal(view.targetCount)}</b>か、グループ LINE
+          に送っておくと、そろいやすくなります。
+        </p>
+      )}
       <div className="card">
         <InviteShare
           surveyId={view.surveyId}

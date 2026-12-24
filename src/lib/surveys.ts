@@ -73,6 +73,7 @@ interface SurveyRow {
   gift_at?: Date | string | null;
   fortune_code?: string | null;
   group_id?: string | null;
+  suspended_at?: Date | string | null;
 }
 
 function toDate(v: Date | string | null): Date | null {
@@ -200,9 +201,22 @@ export interface PublicView {
   status: Status;
   targetCount: number;
   remaining: number;
+  // 運営者が一時停止しているか（§8.6）。停止中は、呼び名を返さない
+  suspended: boolean;
 }
 
+// 招待リンクを開いた人に見せるもの。運営者が一時停止している診断は、呼び名を空にする
+//（いやがらせの呼び名が、招待のページや見出しに出続けないように）
 export async function getPublic(
+  surveyId: string,
+  now = new Date(),
+): Promise<PublicView | null> {
+  const view = await getReported(surveyId, now);
+  return view?.suspended ? { ...view, nickname: "" } : view;
+}
+
+// 運営者が、報告された診断を確かめるとき用（停止中でも呼び名を返す）
+export async function getReported(
   surveyId: string,
   now = new Date(),
 ): Promise<PublicView | null> {
@@ -218,6 +232,7 @@ export async function getPublic(
     status: effectiveStatus(row, now),
     targetCount: row.target_count,
     remaining: Math.max(0, row.target_count - row.response_count),
+    suspended: Boolean(row.suspended_at),
   };
 }
 
@@ -240,6 +255,7 @@ export type SubmitStatus =
   | "duplicate"
   | "invalid"
   | "expired"
+  | "suspended"
   | "not_found";
 
 export async function submitResponse(
@@ -267,6 +283,7 @@ export async function submitResponse(
     );
     const row = rows[0];
     if (!row) return { status: "not_found" as const };
+    if (row.suspended_at) return { status: "suspended" as const };
     const status = effectiveStatus(row, now);
     if (status === "expired") return { status: "expired" as const };
     if (status !== "open" || row.response_count >= row.target_count) {
@@ -345,6 +362,8 @@ export interface HostView {
   groupId: string | null;
   nickname: string;
   status: Status;
+  // 運営者が一時停止しているか（§8.6）。結果は見られるが、受付・公開・人数や期限の変更・特典の支払いはできない
+  suspended: boolean;
   targetCount: number;
   responseCount: number;
   hasSelf: boolean;
@@ -389,6 +408,7 @@ export interface HostView {
 // 特典を開いた（支払った）診断は、結果が出たあとはふやせない（結果と特典を、結果が出てから 180 日見られるようにするため）
 function raiseMinOf(row: SurveyRow, status: Status): number | null {
   if (row.question_version !== QUESTION_VERSION) return null;
+  if (row.suspended_at) return null;
   if (status !== "open" && status !== "completed") return null;
   if (status === "completed" && row.premium_at) return null;
   const min =
@@ -487,6 +507,7 @@ export async function getHost(
     groupId: row.group_id ?? null,
     nickname: row.nickname,
     status,
+    suspended: Boolean(row.suspended_at),
     targetCount: row.target_count,
     responseCount: row.response_count,
     hasSelf: row.self_answers !== null,
@@ -527,7 +548,7 @@ export async function getHost(
           )
         : null,
     fortuneCode: premium ? (row.fortune_code ?? null) : null,
-    offer: premiumOffer(),
+    offer: row.suspended_at ? null : premiumOffer(),
     supporters: premiumOffer() && !premium ? await supporterCount() : null,
   };
 }
@@ -577,7 +598,8 @@ export async function extendSurvey(
   return db.transaction(async (tx) => {
     const row = await findByHostKey(tx, hostKey, true, now);
     if (!row) return "not_found";
-    if (effectiveStatus(row, now) !== "open") return "not_open";
+    if (effectiveStatus(row, now) !== "open" || row.suspended_at)
+      return "not_open";
     if (row.extended) return "already";
     const next = new Date(
       toDate(row.expires_at)!.getTime() + EXTEND_DAYS * DAY,
@@ -661,6 +683,8 @@ export async function setShare(
       ]);
       return { status: "ok" as const, shareId: null };
     }
+    // 一時停止中は、公開をやめることはできるが、新しく公開することはできない
+    if (row.suspended_at) return { status: "not_open" as const };
     if (row.share_id) return { status: "ok" as const, shareId: row.share_id };
     const shareId = newId();
     await tx.query(`update surveys set share_id = $2 where id = $1`, [
@@ -689,6 +713,41 @@ export async function giveGift(
     await recordSupport(tx, row.id, "gift", now);
     return "ok";
   });
+}
+
+// 運営者が、報告された診断を一時停止する・元に戻す（§8.6）。どちらも何度押しても同じ結果になる。
+// 停止しても、回答・結果・公開リンクの ID は消さない。戻すと、受付中だった診断の期限を、止めていた時間だけのばす
+//（止めているあいだに定時処理で期限切れになった診断は、期限切れのまま）
+export async function setSuspended(
+  surveyId: string,
+  on: boolean,
+  now = new Date(),
+): Promise<boolean> {
+  const db = await getDb();
+  const { rows } = await db.query(
+    on
+      ? `update surveys set suspended_at = coalesce(suspended_at, $2::timestamptz)
+          where id = $1 returning id`
+      : `update surveys
+            set expires_at = case when status = 'open' and suspended_at is not null
+                                  then expires_at + ($2::timestamptz - suspended_at)
+                                  else expires_at end,
+                suspended_at = null
+          where id = $1 returning id`,
+    [surveyId, now],
+  );
+  return rows.length > 0;
+}
+
+// 公開リンクの ID から、診断の ID を引く（公開カードからの報告で、どの診断かを特定するため）。
+// 運営者の問い合わせの記録にだけ使い、画面には返さない（公開カードを見た人に、招待リンクが分かってしまうため）
+export async function surveyIdOfShare(shareId: string): Promise<string | null> {
+  const db = await getDb();
+  const { rows } = await db.query<{ id: string }>(
+    `select id from surveys where share_id = $1`,
+    [shareId],
+  );
+  return rows[0]?.id ?? null;
 }
 
 // 運営者が、報告された診断を消す（利用規約 第4条）
@@ -736,6 +795,7 @@ export async function getShared(shareId: string): Promise<SharedView | null> {
   const db = await getDb();
   const { rows } = await db.query<SurveyRow>(
     `select * from surveys where share_id = $1 and status = 'completed'
+       and suspended_at is null
        and (delete_at is null or delete_at > now())`,
     [shareId],
   );

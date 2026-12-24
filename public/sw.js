@@ -13,6 +13,19 @@ self.addEventListener("push", (event) => {
     /^[A-Za-z0-9_-]{16,64}$/.test(data.surveyId)
       ? data.surveyId
       : null;
+  // 運営者への知らせ（いじめ・削除などの報告が届いた。§8.6）。中身は入っていないので、運営者のページを開く
+  if (data.kind === "admin") {
+    event.waitUntil(
+      self.registration.showNotification(data.title || "報告が届きました", {
+        body: data.body || "運営者のページで確かめてください",
+        icon: "/icon-192.png",
+        tag: "admin",
+        renotify: true,
+        data: { url: "/admin" },
+      }),
+    );
+    return;
+  }
   if (data.kind === "respondent") {
     event.waitUntil(
       self.registration.showNotification(data.title || "結果が出ました", {

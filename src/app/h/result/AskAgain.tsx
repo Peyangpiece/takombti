@@ -20,6 +20,9 @@ import { currentOrigin, isTester } from "@/lib/track";
 const ERRORS: Record<string, string> = {
   rate_limited:
     "短い時間に診断がたくさん作られたため、いまは作れません。しばらくしてから試してください",
+  busy: "いま、診断を作る人が集中しています。1 分ほどたってから、もう一度試してください",
+  paused:
+    "いまは、新しい診断の作成を一時的に止めています。時間をおいて試してください",
 };
 
 // 覚えてある記録を読む（保存領域の値が変わったら読み直す）

@@ -13,6 +13,7 @@ import {
   startRegistration,
 } from "@simplewebauthn/browser";
 import { Header } from "@/components/Shell";
+import { AlertsCard, CreationCard } from "./SafetyCards";
 import { FunnelCard } from "./FunnelCard";
 import { ItemsCard } from "./ItemsCard";
 import type { ItemSummary } from "@/lib/itemStats";
@@ -270,6 +271,7 @@ interface SurveyInfo {
   status: string;
   targetCount: number;
   remaining: number;
+  suspended: boolean;
 }
 
 // どの送り方で開かれたかの表（行：送り方、列：ページ）
@@ -611,6 +613,8 @@ export function AdminPage() {
           </button>
         }
       />
+      <AlertsCard api={api} />
+      <CreationCard api={api} />
       <FunnelCard
         load={async (includeTests) => {
           const r = await api<FunnelSummary>(
@@ -711,7 +715,35 @@ export function AdminPage() {
                       <p className="small">
                         呼び名「{info.nickname}」・状態 {info.status}・
                         {info.targetCount} 人中あと {info.remaining} 人
+                        {info.suspended && (
+                          <>
+                            ・<b>一時停止中</b>
+                          </>
+                        )}
                       </p>
+                      <button
+                        type="button"
+                        className="btn secondary"
+                        onClick={async () => {
+                          const on = !info.suspended;
+                          const r = await api(`/surveys/${q.surveyId}`, {
+                            method: "PATCH",
+                            body: JSON.stringify({ suspended: on }),
+                          });
+                          if (r.status !== 200)
+                            return window.alert(
+                              "切りかえられませんでした。もう一度試してください",
+                            );
+                          setSurveys((s) => ({
+                            ...s,
+                            [q.surveyId!]: { ...info, suspended: on },
+                          }));
+                        }}
+                      >
+                        {info.suspended
+                          ? "一時停止をやめて、元に戻す"
+                          : "一時停止する（受付と公開を止める）"}
+                      </button>
                       <button
                         type="button"
                         className="btn danger"
@@ -741,7 +773,7 @@ export function AdminPage() {
                   )
                 ) : (
                   <p className="small">
-                    招待リンクの形ではないので、診断を特定できません。
+                    診断を特定できません（リンクの形がちがうか、受け付けたときにはもう公開されていませんでした）。
                   </p>
                 )}
               </div>

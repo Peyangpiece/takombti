@@ -31,6 +31,8 @@ export interface Question {
   text: string;
   scenes?: Partial<Record<Exclude<Scene, "general">, string>>;
   selfText: string;
+  // 結果に出す要約。どの場面の言い方（scenes）で答えた人にも当てはまる文にする
+  //（聞いていない行動を「答えた」と出さないため。場面ごとに出し分けると、少人数では関係が分かってしまう）
   summary: string;
   tone: Tone;
 }
@@ -84,7 +86,7 @@ export const QUESTIONS: Question[] = [
         "{name}は、予定のない日に、どこかへ出かけようと誘ってくることが多い",
     },
     selfText: "わたしは、予定のない日に、だれかを誘って出かけることが多い",
-    summary: "予定のない日はだれかを誘って出かける",
+    summary: "自分から人に関わりにいく",
     tone: "neutral",
   },
   {
@@ -224,7 +226,7 @@ export const QUESTIONS: Question[] = [
       family: "{name}は、家の中の物の置き場所が変わると、すぐ気づく",
     },
     selfText: "わたしは、髪型や持ち物など、人の細かい変化によく気づく",
-    summary: "人の細かい変化によく気づく",
+    summary: "細かい変化によく気づく",
     tone: "positive",
   },
   {
@@ -250,7 +252,7 @@ export const QUESTIONS: Question[] = [
       work: "{name}は、マニュアルや決まった手順があれば、そのとおりに進める",
     },
     selfText: "わたしは、説明書やレシピがあれば、そのとおりに進める",
-    summary: "説明書やレシピのとおりに進める",
+    summary: "手順があれば、そのとおりに進める",
     tone: "neutral",
   },
   {
@@ -340,7 +342,7 @@ export const QUESTIONS: Question[] = [
     },
     selfText:
       "わたしは、映画やドラマを見ると、話の筋や設定のおかしな点をよく指摘する",
-    summary: "話の筋のおかしな点をよく指摘する",
+    summary: "筋の通らない点をよく指摘する",
     tone: "neutral",
   },
   {
@@ -424,7 +426,7 @@ export const QUESTIONS: Question[] = [
       work: "{name}の机やファイルは、いつも整理されている",
     },
     selfText: "わたしの部屋やかばんの中は、いつも整頓されている",
-    summary: "部屋やかばんの中がいつも整頓されている",
+    summary: "身の回りがいつも整頓されている",
     tone: "positive",
   },
   {
@@ -473,7 +475,7 @@ export const QUESTIONS: Question[] = [
       work: "{name}は、打ち合わせの前に、話すことや決めることをまとめておく",
     },
     selfText: "わたしは、買い物では、何を買うか決めてから店に行く",
-    summary: "買うものを決めてから店に行く",
+    summary: "前もって決めてから動く",
     tone: "neutral",
   },
   {

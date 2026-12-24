@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { isCloudflareWorkers } from "@/lib/db";
+import { afterResponse } from "@/lib/after";
 import { notifyCompleted } from "@/lib/push";
 import { isOrigin } from "@/data/funnel";
 import { newId, submitResponse } from "@/lib/surveys";
@@ -25,6 +25,7 @@ const HTTP_STATUS = {
   duplicate: 409,
   invalid: 400,
   expired: 410,
+  suspended: 409,
   not_found: 404,
 } as const;
 
@@ -61,19 +62,10 @@ export async function POST(
     // 受け付けなかった送信は、別に数える（REJECT_LIMIT）
     await allowResponse(ip, rejectScope, Date.now(), REJECT_LIMIT);
   }
-  if (r.status === "completed") await afterResponse(notifyCompleted(surveyId));
+  // 「全員そろった」の通知（§11.10）。最後の回答者を待たせない
+  if (r.status === "completed")
+    await afterResponse(notifyCompleted(surveyId), "全員そろったの通知");
   const res = json(r, HTTP_STATUS[r.status]);
   setSurveyCookie(res, name, key, surveyId);
   return res;
-}
-
-// 「全員そろった」の通知（§11.10）。Cloudflare では返事を返したあとに送り、最後の回答者を待たせない
-async function afterResponse(task: Promise<unknown>): Promise<void> {
-  const safe = task.catch(() => {});
-  if (isCloudflareWorkers()) {
-    const { getCloudflareContext } = await import("@opennextjs/cloudflare");
-    getCloudflareContext().ctx.waitUntil(safe);
-    return;
-  }
-  await safe;
 }

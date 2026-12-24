@@ -13,6 +13,12 @@ import { LineShare } from "./LineShare";
 import { track } from "../lib/track";
 import { ANSWER_TIME_LABEL } from "../data/questions";
 
+// 何人くらいに送るとよいか（§4.3・§4.5）。頼んだ全員が答えるとは限らないので、必要な人数の 2 倍ほどをすすめる。
+// 同じ画面で「グループ LINE でもよい」と伝えるので、ぴったりの人数にはしない
+export function sendGoal(targetCount: number): string {
+  return targetCount === 3 ? "6〜8 人" : `${targetCount * 2} 人くらい`;
+}
+
 // 招待の文（§4.5）。友達が安心して答えられるよう、何のための診断か・かかる時間・登録なし・
 // だれが何と答えたかは作った人に見えないこと・何人そろったら結果が出るかを入れる。
 // もう答えてくれた人がいるときは（送り直し）、その人へのお礼を先に入れる

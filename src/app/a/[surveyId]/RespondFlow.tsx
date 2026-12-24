@@ -13,6 +13,7 @@ import {
 } from "@/components/AnswerFlow";
 import { Octopus } from "@/components/Octopus";
 import { ResultNotifyCard } from "@/components/NotifyCard";
+import { DoneTellHost } from "@/components/DoneTellHost";
 import { SamplePreview } from "@/components/SamplePreview";
 import { AXES, RELATIONS, getType, type TypeCode } from "@/data/framework";
 import {
@@ -38,6 +39,7 @@ interface PublicInfo {
   status: "open" | "completed" | "expired";
   targetCount: number;
   remaining: number;
+  suspended: boolean;
   isHost: boolean;
   answered: boolean;
 }
@@ -47,7 +49,13 @@ type Step =
   | {
       kind: "error";
       reason:
-        "not_found" | "closed" | "expired" | "host" | "answered" | "network";
+        | "not_found"
+        | "closed"
+        | "expired"
+        | "suspended"
+        | "host"
+        | "answered"
+        | "network";
     }
   | { kind: "intro" }
   | { kind: "relation" }
@@ -122,6 +130,9 @@ export function RespondFlow({ surveyId }: { surveyId: string }) {
         if (isHost || data.answered || data.status !== "open")
           safeRemove(storeKey);
         if (isHost) return setStep({ kind: "error", reason: "host" });
+        // 運営者が一時停止している（§8.6）。戻ることもあるので、答えかけは残す
+        if (data.suspended)
+          return setStep({ kind: "error", reason: "suspended" });
         if (data.answered) {
           if (groupParam()) markGroupAnswered(surveyId);
           return setStep({ kind: "error", reason: "answered" });
@@ -203,6 +214,8 @@ export function RespondFlow({ surveyId }: { surveyId: string }) {
         case "expired":
           safeRemove(storeKey);
           return setStep({ kind: "error", reason: "expired" });
+        case "suspended":
+          return setStep({ kind: "error", reason: "suspended" });
         case "host":
           safeRemove(storeKey);
           return setStep({ kind: "error", reason: "host" });
@@ -514,25 +527,40 @@ export function RespondFlow({ surveyId }: { surveyId: string }) {
   }
 
   return (
-    <main className="page stack center" style={{ paddingTop: 48 }}>
-      <Octopus code="ESFP" size={140} className="confetti" />
+    <main className="page stack center" style={{ paddingTop: 16 }}>
+      <Octopus code="ESFP" size={96} className="confetti" />
       <h1>ありがとう！</h1>
-      <p>答えを受け取りました。</p>
       {step.remaining === 0 ? (
         <p style={{ fontWeight: 800, color: "var(--brand)" }}>
-          あなたで {info?.targetCount} 人そろいました！ 結果が{name}
-          に届きます
+          あなたで {info?.targetCount} 人そろって、
+          <wbr />
+          {name}の結果が出ました！
         </p>
       ) : (
-        <>
-          <p>結果は{name}だけが見られます。</p>
-          <p className="big-count">あと {step.remaining} 人</p>
-        </>
+        <p>
+          答えを受け取りました。あと <b>{step.remaining} 人</b>で、{name}
+          に結果が出ます。
+        </p>
       )}
       {groupId && (
         <a href={`/g/${groupId}`} className="btn">
           グループにもどる
         </a>
+      )}
+      {/* 次の診断を作る入口は、スクロールしなくても見える位置に置く（§4.10）。回答を受け付けたあとにだけ出し、
+          相手の呼び名や回答は、新しい診断に引き継がない。グループ診断（§4.16）では、自分の診断はもうあるので出さない */}
+      {!groupId && (
+        <div className="card stack">
+          <p>次は、あなたが周りからどう見えているか聞いてみる？</p>
+          <Link href="/new?entry=thanks" className="btn">
+            自分の診断をつくる
+          </Link>
+          <p className="muted small">無料・登録なし。3 人から作れます。</p>
+        </div>
+      )}
+      {/* 作った人には、通知を登録していなければ、そろったことが伝わらない。最後に答えた人から知らせてもらう（任意） */}
+      {step.remaining === 0 && (
+        <DoneTellHost surveyId={surveyId} nickname={name} />
       )}
       {/* 答えてくれたお礼に、その人の答えだけから見たタイプを見せる（端末の中だけで出し、送らない） */}
       {step.mine && (
@@ -550,23 +578,19 @@ export function RespondFlow({ surveyId }: { surveyId: string }) {
               つ（点線の文字）は、あなたの答えではどちらとも決まりませんでした。
             </p>
           )}
+          <p className="muted small">
+            みんなの答えをまとめた結果は、{name}だけが見られます。
+          </p>
         </div>
       )}
       {/* 結果が出たことだけを、通知で知らせる（任意。§4.10）。そろったあとは、もう通知は送り終えているので出さない */}
       {step.remaining > 0 && (
         <ResultNotifyCard surveyId={surveyId} nickname={name} />
       )}
-      {/* 回答を受け付けたあとにだけ出す。相手の呼び名や回答は、新しい診断に引き継がない（§4.10）。
-          グループ診断（§4.16）では、自分の診断はもうあるので出さない */}
+      {/* 作るとどんな結果が届くかを、架空の見本で小さく見せる（§4.10。だれの答えでもない） */}
       {!groupId && (
         <div className="card stack">
-          <p>次は、あなたが周りからどう見えているか聞いてみる？</p>
-          <Link href="/new?entry=thanks" className="btn">
-            自分の診断をつくる
-          </Link>
-          <p className="muted small">無料・登録なし。3 人から作れます。</p>
-          {/* 作るとどんな結果が届くかを、架空の見本で小さく見せる（§4.10。だれの答えでもない） */}
-          <p className="small" style={{ marginTop: 8 }}>
+          <p className="small">
             <b>あなたが作ると</b>、こんな結果が届きます
           </p>
           <SamplePreview />
@@ -596,7 +620,7 @@ function ErrorView({
   open,
   groupId,
 }: {
-  reason: "not_found" | "closed" | "expired" | "host" | "answered" | "network";
+  reason: Extract<Step, { kind: "error" }>["reason"];
   name: string;
   surveyId: string;
   open: boolean;
@@ -619,6 +643,10 @@ function ErrorView({
     expired: {
       title: "この診断は期限が切れました",
       body: "受付の期限を過ぎたため、回答できません。",
+    },
+    suspended: {
+      title: "この診断は、いま受付を止めています",
+      body: "運営者が内容を確かめているため、いまは回答できません。",
     },
     host: {
       title: "これはあなたの診断です",

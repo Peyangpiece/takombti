@@ -105,6 +105,21 @@ function agreeAgainst(
     : null;
 }
 
+// D6（多くが「ちがう」）で、長所として書いた問のとき、短所を突きつけずに反対側の良さとして言う（§7.5・§7.9）。
+// 「ちがう」だけでは反対の行動まで確かめたことにならないので、「かもしれません」で結ぶ。鍵はいまの版の問の番号
+export const D6_BRIGHT: Record<number, string> = {
+  1: "相手のペースを見てから話す人",
+  9: "数字より、感覚やイメージで伝える人",
+  13: "細かいことにこだわらない人",
+  16: "理由をたずねるより、まず受け止めて動く人",
+  17: "答えを急がず、まず話を聞く人",
+  18: "気持ちの話より先に、どうするかを考える人",
+  20: "周りに合わせすぎず、自分の考えで決める人",
+  25: "予定を決めすぎず、その場に合わせて動く人",
+  27: "片づけの細かさにはこだわらない人",
+  29: "予定表にしばられずに動く人",
+};
+
 export function describeInsight(
   insight: Insight,
   version = ALGORITHM_VERSION,
@@ -125,16 +140,27 @@ export function describeInsight(
       return {
         rule: "D1",
         text: unanimous
-          ? `いちばんハッキリ出たのは**${poleName(pole)}**（${p}%）。${N} 人全員の意見がそろっていて、だれから見ても、ここがあなたの「看板」のようです`
+          ? `いちばんハッキリ出たのは**${poleName(pole)}**（${p}%）。${N} 人全員の意見がそろっていて、答えた友達から見ると、ここがあなたの「看板」のようです`
           : `いちばんハッキリ出たのは**${poleName(pole)}**（${p}%）。${N} 人から見ると、ここがあなたの「看板」のようです`,
       };
     }
     case "D2": {
       const { poles, N } = insight.params;
-      return {
-        rule: "D2",
-        text: `${joinBold(poles.map(poleName))}は ${N} 人全員の意見が一致。だれの目にもそう映っています`,
-      };
+      // 一致は点の向きだけで決まるので、ほぼ半々でも出る。「そろってこう映っている」と言うのは、しっかり（65%）以上だけ
+      const clear = (p: Pole) =>
+        (axes?.find((a) => a.pole === p)?.percent ?? 0) >= CLEAR_PERCENT;
+      const strong = poles.filter(clear);
+      const mild = poles.filter((p) => !clear(p));
+      const parts: string[] = [];
+      if (strong.length > 0)
+        parts.push(
+          `${joinBold(strong.map(poleName))}は ${N} 人全員の意見が一致。答えた友達には、そろってこう映っています`,
+        );
+      if (mild.length > 0)
+        parts.push(
+          `${joinBold(mild.map(poleName))}は ${N} 人とも同じ向き。ただ、寄り方ははっきりとまでは言えません`,
+        );
+      return { rule: "D2", text: parts.join("。") };
     }
     case "D3": {
       const { pairs, middle } = insight.params;
@@ -168,9 +194,15 @@ export function describeInsight(
       };
     }
     case "D6": {
-      const { no, answered, count, N } = insight.params;
-      const head = `『${summaryOf(no, version)}』は ${countPhrase(count, answered, no, version, N)}が「ちがう」。`;
+      const { no, answered, count } = insight.params;
       const a = opposingAxis(no, false, version, axes);
+      const bright = version === 1 ? undefined : D6_BRIGHT[no];
+      if (bright && !a)
+        return {
+          rule: "D6",
+          text: `友達からは、${bright}に見えているのかもしれません。『${summaryOf(no, version)}』は、${answered} 人中 ${count} 人が「ちがう」寄りでした`,
+        };
+      const head = `『${summaryOf(no, version)}』は ${answered} 人中 ${count} 人が「ちがう」寄り。`;
       return {
         rule: "D6",
         text: a

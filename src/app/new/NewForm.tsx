@@ -9,6 +9,7 @@ import { saveSurvey, useDialogFocus } from "@/lib/client";
 import { captureOrigin, currentOrigin, isTester, track } from "@/lib/track";
 import { isEntry } from "@/data/funnel";
 import { charLength, NICKNAME_MAX } from "@/lib/text";
+import { sendGoal } from "@/components/InviteShare";
 
 const MIN = 3;
 const MAX = 30;
@@ -22,6 +23,9 @@ const ERRORS: Record<string, string> = {
   bad_target: `人数は ${MIN}〜${MAX} 人で選んでください`,
   rate_limited:
     "短い時間に診断がたくさん作られたため、いまは作れません。しばらくしてから試してください",
+  busy: "いま、診断を作る人が集中しています。1 分ほどたってから、もう一度試してください",
+  paused:
+    "いまは、新しい診断の作成を一時的に止めています。時間をおいて試してください（つくった診断への回答と結果は、いつもどおり使えます）",
 };
 
 // どこから作成画面に来たか（?entry=）
@@ -229,8 +233,9 @@ export function NewForm() {
             </button>
           </div>
           <p className="small">
-            まずは、確実に答えてくれる 3
-            人がおすすめ。人数がそろうまで結果は見られません
+            先に答えた {count} 人で結果が出ます。リンクは{" "}
+            <b>{sendGoal(count)}</b>
+            か、グループ LINE に送るのがおすすめ
           </p>
         </div>
 

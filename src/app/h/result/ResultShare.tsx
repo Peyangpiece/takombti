@@ -16,7 +16,8 @@ import {
 import { SharePreviews } from "@/components/SharePreviews";
 import { track } from "@/lib/track";
 
-type Kind = "x" | "line" | "copy";
+// friends：答えてくれた友達に見せる（LINE で送る。文だけがちがう）
+type Kind = "x" | "line" | "copy" | "friends";
 
 interface Props {
   hostKey: string;
@@ -43,6 +44,9 @@ export function ResultShare({
   const origin = typeof window === "undefined" ? "" : shareOrigin();
   const publicUrl = shareId ? `${origin}/r/${shareId}` : null;
   const text = `友達 ${n} 人から見たわたしは「${getType(code).name}」（${code}）でした #たこ診`;
+  // 答えてくれた友達への文。だれが答えたかは作った人にも分からないので、招待を送った相手みんなに送れる言い方にする
+  const thanks = `答えてくれてありがとう！ 友達 ${n} 人から見たわたしは「${getType(code).name}」（${code}）でした。`;
+  const textOf = (kind: Kind) => (kind === "friends" ? thanks : text);
   const mobile = useIsMobile();
   // 公開リンクがないまま「X に投稿」「LINE で送る」「リンクをコピー」を押したときに、
   // どちらのリンクを付けるかを聞いている送り先（§4.12）
@@ -51,8 +55,9 @@ export function ResultShare({
   // 送る。win は、パソコンで X を開くために押した時点で開いておいた窓
   function send(kind: Kind, url: string, win: Window | null = null) {
     setPending(null);
-    track("result_share", kind);
-    const u = withFrom(url, kind);
+    const via = kind === "friends" ? "line" : kind;
+    track("result_share", via);
+    const u = withFrom(url, via);
     if (kind === "copy") {
       copyText(u).then((ok) =>
         setMsg(ok ? "リンクをコピーしました。" : "コピーできませんでした。"),
@@ -67,11 +72,11 @@ export function ResultShare({
       return;
     }
     if (mobile) {
-      window.location.href = lineShareUrl(text, u, true);
+      window.location.href = lineShareUrl(textOf(kind), u, true);
       return;
     }
     // パソコン版 LINE は文つきで開く方法がないので、文とリンクをコピーして貼ってもらう
-    copyText(`${text} ${u}`).then((ok) =>
+    copyText(`${textOf(kind)} ${u}`).then((ok) =>
       setMsg(
         ok
           ? "コピーしました。PC 版 LINE のトークに貼り付けて送ってください。"
@@ -104,9 +109,9 @@ export function ResultShare({
     const copying =
       kind === "copy"
         ? copyTextLater(made.then((u) => u && withFrom(u, "copy")))
-        : kind === "line" && !mobile
+        : (kind === "line" || kind === "friends") && !mobile
           ? copyTextLater(
-              made.then((u) => u && `${text} ${withFrom(u, "line")}`),
+              made.then((u) => u && `${textOf(kind)} ${withFrom(u, "line")}`),
             )
           : null;
     const url = await made;
@@ -121,11 +126,11 @@ export function ResultShare({
     onShareChange();
     if (copying) {
       setPending(null);
-      track("result_share", kind);
+      track("result_share", kind === "friends" ? "line" : kind);
       const ok = await copying;
       setMsg(
         !ok
-          ? "公開リンクはできましたが、コピーできませんでした。もう一度「リンクをコピー」を押してください。"
+          ? "公開リンクはできましたが、コピーできませんでした。もう一度ボタンを押してください。"
           : kind === "copy"
             ? "リンクをコピーしました。"
             : "コピーしました。PC 版 LINE のトークに貼り付けて送ってください。",
@@ -161,6 +166,18 @@ export function ResultShare({
         画像に入るのは、呼び名・タイプ・4 つの軸の割合・人数
         {showSelf ? "・自分で思うタイプ" : ""}
         だけ。分析の文や、質問ごとの答えは入りません。
+      </p>
+      {/* 答えた友達には結果が届かないので、作った人から見せてもらう（§4.12） */}
+      <button
+        type="button"
+        className="btn"
+        onClick={() => press("friends")}
+        disabled={busy !== null}
+      >
+        答えてくれた友達に見せる
+      </button>
+      <p className="muted small">
+        招待を送った相手やグループに、LINE でお礼と結果を送れます。
       </p>
       {/* 送るボタン。公開リンクがあればそれを付け、なければ押したときにどちらを付けるか聞く（§4.12） */}
       <div className="btn-row narrow-stack">

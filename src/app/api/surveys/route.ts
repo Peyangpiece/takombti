@@ -1,8 +1,9 @@
 import type { NextRequest } from "next/server";
 import { createSurvey } from "@/lib/surveys";
 import { isCampaign, isEntry, isOrigin } from "@/data/funnel";
+import { isCreationPaused } from "@/lib/creation";
 import {
-  allowResponse,
+  allowCreate,
   clientIp,
   hostCookie,
   setSurveyCookie,
@@ -13,9 +14,11 @@ import {
 export async function POST(req: NextRequest) {
   const body = await readJson(req);
   if (!body) return json({ error: "bad_request" }, 400);
-  // 同じ回線から作れる診断は 1 時間に 10 件まで（機械で大量に作られるのを防ぐ）
-  if (!(await allowResponse(clientIp(req), "create")))
-    return json({ error: "rate_limited" }, 429);
+  // 同じ回線から作れる診断の数の制限（機械で大量に作られるのを防ぐ。§8.4）
+  const allowed = await allowCreate(clientIp(req));
+  if (allowed !== "ok") return json({ error: allowed }, 429);
+  // 運営者が新しい作成だけを止めているとき（回答・結果は、これまでどおり使える）
+  if (await isCreationPaused()) return json({ error: "paused" }, 503);
   // 計測のための入口・流入元（§11.11）。決まった値だけを受け付ける
   const r = await createSurvey(
     { nickname: body.nickname, targetCount: body.targetCount },

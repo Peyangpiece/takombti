@@ -14,7 +14,8 @@ export async function POST(req: NextRequest) {
   if (!host) return json({ status: "not_found" }, 404);
   const offer = premiumOffer();
   if (!offer) return json({ status: "unavailable" }, 409);
-  if (host.status !== "completed") return json({ status: "not_open" }, 409);
+  if (host.status !== "completed" || host.suspended)
+    return json({ status: "not_open" }, 409);
   if (host.premium) return json({ status: "already" }, 409);
   // 保存期限まで 7 日に満たない診断では売らない（支払ってすぐ見られなくなるため）
   if (!premiumSellable(host.daysLeft)) return json({ status: "too_late" }, 409);
