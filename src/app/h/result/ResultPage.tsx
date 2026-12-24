@@ -10,7 +10,7 @@ import {
   MissingHost,
 } from "@/components/Shell";
 import { DeleteSurvey } from "@/components/DeleteSurvey";
-import { SupportCard } from "@/components/SupportCard";
+import { SupportCard, supportUrl } from "@/components/SupportCard";
 import { SpecialShare } from "@/components/SpecialShare";
 import dynamic from "next/dynamic";
 // くわしい分析は特典を開いた診断だけが使うので、その画面の JS を分けて読む
@@ -483,8 +483,11 @@ export function ResultPage() {
             </section>
           )}
 
-          {/* スペシャルな画像は応援した人だけ。「応援する」を押しただけなら応援の欄の 2 段目に、支払いが済んだらここに出す */}
-          {view.premium && <SpecialShare hostKey={state.hostKey} />}
+          {/* スペシャルな画像は応援した人だけ。「応援する」を押しただけなら応援の欄の 2 段目に、支払いが済んだらここに出す。
+              販売を止めていて応援の欄がないときも、前に贈った画像はここで使えるようにする */}
+          {(view.premium || (view.gifted && !view.offer && !supportUrl())) && (
+            <SpecialShare hostKey={state.hostKey} paid={view.premium} />
+          )}
 
           <SupportCard
             code={result.type}

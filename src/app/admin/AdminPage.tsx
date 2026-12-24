@@ -13,7 +13,7 @@ import {
   startRegistration,
 } from "@simplewebauthn/browser";
 import { Header } from "@/components/Shell";
-import { AlertsCard, CreationCard } from "./SafetyCards";
+import { AlertsCard, CreationCard, SalesCard } from "./SafetyCards";
 import { FunnelCard } from "./FunnelCard";
 import { ItemsCard } from "./ItemsCard";
 import type { ItemSummary } from "@/lib/itemStats";
@@ -615,6 +615,7 @@ export function AdminPage() {
       />
       <AlertsCard api={api} />
       <CreationCard api={api} />
+      <SalesCard api={api} />
       <FunnelCard
         load={async (includeTests) => {
           const r = await api<FunnelSummary>(

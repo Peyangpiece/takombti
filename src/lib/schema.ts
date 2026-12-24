@@ -242,6 +242,9 @@ alter table inquiries add column if not exists survey_id text null;
 -- 新しい診断の作成だけを止めているか（大量作成などのとき、運営者が /admin で切りかえる。§8.4）
 alter table schema_meta add column if not exists create_paused_at timestamptz null;
 
+-- 特典の新しい販売を止めているか（運営者が /admin で切りかえる。§4.11）
+alter table schema_meta add column if not exists sales_paused_at timestamptz null;
+
 -- 運営者への通知の送り先（いじめ・削除などの報告が届いたとき。§11.10）。診断の通知とちがい、送っても消さない
 create table if not exists admin_push (
   endpoint   text primary key,
@@ -307,6 +310,12 @@ alter table responses alter column created_at set default date_trunc('day', now(
     // 列と表は SCHEMA_SQL で足すので、直すデータはない
     version: 5,
     sql: ``,
+  },
+  {
+    // 2026-12-25：特典の販売を止めるスイッチ（§4.11）。すでに動いているデータベースでは、規約の改定の予告に合わせて
+    // 販売を止めた状態から始める（再開は /admin）。新しいデータベースでは、この行がまだないので止まらない
+    version: 6,
+    sql: `update schema_meta set sales_paused_at = coalesce(sales_paused_at, now()) where id = 1;`,
   },
 ];
 

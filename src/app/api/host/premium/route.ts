@@ -2,7 +2,8 @@ import type { NextRequest } from "next/server";
 import { getHost } from "@/lib/surveys";
 import { hostKeyOf, json, readJson } from "@/lib/http";
 import { relyingPartyOf } from "@/lib/passkeys";
-import { premiumOffer, startCheckout, type CheckoutStart } from "@/lib/stripe";
+import { startCheckout, type CheckoutStart } from "@/lib/stripe";
+import { currentOffer } from "@/lib/sales";
 import { premiumSellable } from "@/lib/premiumTerms";
 import { getDb } from "@/lib/db";
 import { recordSupport } from "@/lib/supportStats";
@@ -12,7 +13,7 @@ export async function POST(req: NextRequest) {
   const key = hostKeyOf(req);
   const host = key ? await getHost(key) : null;
   if (!host) return json({ status: "not_found" }, 404);
-  const offer = premiumOffer();
+  const offer = await currentOffer();
   if (!offer) return json({ status: "unavailable" }, 409);
   if (host.status !== "completed" || host.suspended)
     return json({ status: "not_open" }, 409);
