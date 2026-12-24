@@ -4,9 +4,9 @@ import { ANSWER_TIME_LABEL } from "@/data/questions";
 export function SelfPrompt({ hostKey }: { hostKey: string }) {
   return (
     <div className="card stack self-prompt">
-      <b>待っている間に、自分でも答えておく？</b>
+      <b>待っている間に、自分でも答えておこう（無料）</b>
       <p className="small">
-        周りから見た自分とのギャップが分かります（{ANSWER_TIME_LABEL}
+        結果が出たら、友達の見方とくらべられます（{ANSWER_TIME_LABEL}
         ）。答えた内容は、友達には見えません。
       </p>
       <a href={`/h/self#${hostKey}`} className="btn secondary">

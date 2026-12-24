@@ -1,7 +1,7 @@
 "use client";
 // シェア画像（縦の 1 枚。仕様書 §4.12）。保存のボタンは置かず、画像を長押しして
 // 「“写真”に追加」や「共有」を選んでもらう（端末に備わっているメニューを使う）。
-// ふつうの画像（シェアの欄）と、スペシャルな画像（応援してくれた人だけ。§4.11）で使う
+// ふつうの画像（シェアの欄）と、金の枠の画像（special）で使う
 import { useEffect, useRef, useState } from "react";
 import { useHostImage } from "@/lib/client";
 import { track } from "@/lib/track";

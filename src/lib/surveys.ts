@@ -18,10 +18,11 @@ import { isShareId } from "./compare";
 import { RELATIONS } from "../data/framework";
 import { QUESTION_VERSION } from "../data/questions";
 import { analyze, type DetailedAnalysis } from "./premium";
+import { hasFeedback } from "./offerStats";
+import { revisionInForce } from "./revision";
 import { deepReading, type DeepReading } from "./deepAnalysis";
 import { closeCheckout, type PremiumOffer } from "./stripe";
 import { currentOffer } from "./sales";
-import { recordSupport, supporterCount } from "./supportStats";
 import {
   markFirst,
   recordCreated,
@@ -71,7 +72,8 @@ interface SurveyRow {
   question_version: number;
   shown_counts?: number[] | null;
   premium_at?: Date | string | null;
-  gift_at?: Date | string | null;
+  offer_record_id?: string | null;
+  split_mark?: boolean | null;
   fortune_code?: string | null;
   group_id?: string | null;
   suspended_at?: Date | string | null;
@@ -389,20 +391,20 @@ export interface HostView {
   topBehaviors: TopBehavior[] | null;
   // 人数をふやすときの最小の人数。ふやせないなら null（§5.4）
   raiseMin: number | null;
-  // 応援（§4.11）：「応援する」を押したか（押すとスペシャルなシェア画像を贈る）・スペシャルな画像を作れるか・
-  // 特典つきの応援で、くわしい分析を開いたか・くわしい分析・出せるときの値段
-  gifted: boolean;
-  special: boolean;
+  // くわしい分析を開いたか・その中身（§4.11）
   premium: boolean;
   analysis: DetailedAnalysis | null;
   // くわしい分析の読み物（タイプごとの文＋その人の結果から組み立てた文）。特典を開いた診断だけ、サーバーで組み立てる。
   // 画面の JS に 16 タイプ分の本文を入れない（支払わなくても読めてしまい、全員が毎回ダウンロードすることになるため）
   reading: DeepReading | null;
-  // タコ占いの合言葉（特典を開いた診断だけ）
+  // タコ占いの合言葉（2027-01-12 より前に「特典つきの応援」を申し込んだ診断だけ。サポーターのシールもこの診断だけ）
   fortuneCode: string | null;
+  // くわしい分析を売れるときの値段。販売を止めている・出せる問いが 1 つもない・もう買ったなら null
   offer: PremiumOffer | null;
-  // これまでに応援してくれた人数（20 人に届くまでと、特典を開いた診断では null）
-  supporters: number | null;
+  // 自分と友達で見方の向きが分かれた質問があるか（はじめの 1 回の判定。まだ・分からないときは null）
+  splitMark: boolean | null;
+  // 「読んでよかった？」を聞くか（買った診断で、まだ答えていないとき）
+  askFeedback: boolean;
 }
 
 // §5.4：ふやせる最小の人数。受付中は 1 人以上、結果が出たあとは 3 人以上ふやす。上限は 30 人。
@@ -480,6 +482,20 @@ async function responseAnswers(
   return rows.map((r) => r.answers.map(Number));
 }
 
+// 見方の向きが分かれた質問があるかを残す。先に残っていれば、そちらを使う（あとの答え直しでは変えない）
+async function saveSplitMark(
+  q: Queryable,
+  surveyId: string,
+  mark: boolean,
+): Promise<boolean> {
+  const { rows } = await q.query<{ split_mark: boolean }>(
+    `update surveys set split_mark = coalesce(split_mark, $2)
+      where id = $1 returning split_mark`,
+    [surveyId, mark],
+  );
+  return rows[0]?.split_mark ?? mark;
+}
+
 export async function getHost(
   hostKey: string,
   now = new Date(),
@@ -503,7 +519,27 @@ export async function getHost(
     premium && result
       ? analyze(answers, selfAnswers, row.question_version, shownCounts(row))
       : null;
-  const offer = result && !row.suspended_at ? await currentOffer() : null;
+  // 売り場（§4.11）。中身を出せる問いが 1 つもない診断では売らない
+  let offer: PremiumOffer | null = null;
+  let splitMark: boolean | null = null;
+  if (result && !premium && !row.suspended_at) {
+    offer = await currentOffer(now);
+    if (offer) {
+      const a = analyze(
+        answers,
+        selfAnswers,
+        row.question_version,
+        shownCounts(row),
+      );
+      if (a.questions.length === 0) offer = null;
+      else
+        splitMark =
+          row.split_mark ??
+          (selfAnswers
+            ? await saveSplitMark(db, row.id, a.diverged.length > 0)
+            : null);
+    }
+  }
   return {
     surveyId: row.id,
     groupId: row.group_id ?? null,
@@ -535,8 +571,6 @@ export async function getHost(
     spreads,
     topBehaviors: top,
     raiseMin: raiseMinOf(row, status),
-    gifted: Boolean(row.gift_at),
-    special: premium || Boolean(row.gift_at),
     premium,
     analysis,
     reading:
@@ -551,7 +585,12 @@ export async function getHost(
         : null,
     fortuneCode: premium ? (row.fortune_code ?? null) : null,
     offer,
-    supporters: offer && !premium ? await supporterCount() : null,
+    splitMark,
+    askFeedback:
+      premium &&
+      result !== null &&
+      revisionInForce(now) &&
+      !(await hasFeedback(db, row.offer_record_id)),
   };
 }
 
@@ -659,7 +698,8 @@ export async function raiseTarget(
         `update surveys
          set status = 'open', target_count = $2, result = null, completed_at = null,
              delete_at = null, share_id = null, expires_at = $3, extended = false,
-             checkout_session_id = null
+             checkout_session_id = null, checkout_age = null,
+             checkout_agreed_at = null, checkout_terms = null, split_mark = null
          where id = $1`,
         [row.id, n, new Date(now.getTime() + OPEN_DAYS * DAY)],
       );
@@ -695,25 +735,6 @@ export async function setShare(
     ]);
     await markFirst(tx, row.id, "public_created", now);
     return { status: "ok" as const, shareId };
-  });
-}
-
-// 応援のお願いで「応援する」を押した：先にスペシャルなシェア画像を贈る（§4.11）。結果が出た診断だけ
-export async function giveGift(
-  hostKey: string,
-  now = new Date(),
-): Promise<HostActionStatus> {
-  const db = await getDb();
-  return db.transaction(async (tx) => {
-    const row = await findByHostKey(tx, hostKey, true, now);
-    if (!row) return "not_found";
-    if (effectiveStatus(row, now) !== "completed") return "not_open";
-    await tx.query(
-      `update surveys set gift_at = coalesce(gift_at, $2) where id = $1`,
-      [row.id, now],
-    );
-    await recordSupport(tx, row.id, "gift", now);
-    return "ok";
   });
 }
 

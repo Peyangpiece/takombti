@@ -1,6 +1,6 @@
 "use client";
 // 運営者のページ。問い合わせを読み、報告された診断を消せる。
-// 招待リンク・公開リンクがどの送り方で開かれたかの件数と、応援のお願いの集計も見られる。
+// 招待リンク・公開リンクがどの送り方で開かれたかの件数と、くわしい分析の売り場の集計も見られる。
 // 入り方は 2 つ：パスキー（指紋・顔認証）か、合言葉（ADMIN_TOKEN）。
 // どちらで入っても、サーバーが 12 時間使える鍵を httpOnly の cookie で渡す。
 // 合言葉は cookie に替えるときに一度送るだけで、ブラウザのどこにも残さない（§8.6）。
@@ -24,6 +24,8 @@ import { VISIT_PAGES, VISIT_SOURCES } from "@/data/sources";
 import type { Inquiry } from "@/lib/inquiries";
 import type { Passkey } from "@/lib/passkeys";
 import type { VisitSummary } from "@/lib/visits";
+import type { OfferSummary } from "@/lib/offerStats";
+import { OffersCard } from "./OffersCard";
 import type { SupportSummary } from "@/lib/supportStats";
 
 // 前の版は、合言葉をタブの記憶（sessionStorage）に入れていた。残っていれば消す
@@ -376,7 +378,7 @@ function SupportCard({
   );
   return (
     <section className="card stack">
-      <b>応援のお願い</b>
+      <b>前の「応援のお願い」（2027年1月11日まで）</b>
       <div className="btn-row">
         {SUPPORT_RANGES.map((r) => (
           <button
@@ -456,6 +458,10 @@ export function AdminPage() {
     SupportRange,
     SupportSummary
   > | null>(null);
+  const [offers, setOffers] = useState<Record<
+    SupportRange,
+    OfferSummary
+  > | null>(null);
   const [surveys, setSurveys] = useState<
     Record<string, SurveyInfo | "missing">
   >({});
@@ -472,8 +478,12 @@ export function AdminPage() {
       );
       if (v.status === 200 && v.data.week && v.data.month)
         setVisits({ week: v.data.week, month: v.data.month });
-      const sp =
-        await api<Partial<Record<SupportRange, SupportSummary>>>("/support");
+      const sp = await api<
+        Partial<Record<SupportRange, SupportSummary>> & {
+          offers?: Record<SupportRange, OfferSummary>;
+        }
+      >("/support");
+      if (sp.status === 200 && sp.data.offers) setOffers(sp.data.offers);
       if (sp.status === 200 && sp.data.week && sp.data.month && sp.data.all)
         setSupport({
           week: sp.data.week,
@@ -638,6 +648,7 @@ export function AdminPage() {
         }}
       />
       <VisitsCard visits={visits} />
+      <OffersCard offers={offers} />
       <SupportCard support={support} />
       <PasskeysCard onSignedOut={signedOut} />
       <h1 style={{ marginTop: 8 }}>問い合わせ</h1>

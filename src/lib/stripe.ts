@@ -1,53 +1,39 @@
-// 特典つきの応援の支払い（Stripe）。仕様書 §4.11。
+// くわしい分析の支払い（Stripe）。仕様書 §4.11。
 // - 支払いのページ（Checkout）は Stripe が出す。カードの番号などは、たこ診を通らない
-// - Stripe に渡すのは、どの診断の特典かを示す診断の ID だけ（管理用の鍵は渡さない）
+// - Stripe に渡すのは、金額・商品・どの診断のものかを示す診断の ID だけ（管理用の鍵・年齢の区分は渡さない）
 // - 支払いが済んだことは、Stripe からの知らせ（Webhook）の署名を確かめてから信じる
-// 使うには STRIPE_SECRET_KEY・STRIPE_WEBHOOK_SECRET・SUPPORT_PRICE_YEN と、販売者の表示（src/data/seller.ts）がいる
-// - 金額は 3 つから選べる（SUPPORT_PRICE_YEN がいちばん安い金額）。特典はどの金額でも同じ
+// 使うには STRIPE_SECRET_KEY・STRIPE_WEBHOOK_SECRET と、販売者の表示（src/data/seller.ts）がいる
 
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { recordSupport } from "./supportStats";
+import { recordOffer } from "./offerStats";
 import { getDb } from "./db";
 import { SELLER, sellerReady } from "../data/seller";
 import { newFortuneCode } from "./fortune";
-import { PAYMENT_TERMS } from "./premiumTerms";
+import {
+  PAYMENT_TERMS,
+  PREMIUM_PRICE_YEN,
+  PRODUCT_ID,
+  PRODUCT_NAME,
+  TERMS_VERSION,
+  type AgeGroup,
+} from "./premiumTerms";
 
 export interface PremiumOffer {
-  price: number; // いちばん安い金額
-  tiers: number[]; // 選べる金額（安い順）
-  initial: number; // はじめに選んでおく金額（真ん中）
+  price: number;
 }
 
-// 選べる金額。SUPPORT_TIERS_YEN（「300,500,1000」の形）があればそれ、なければ
-// いちばん安い金額と、それより高い 500 円・1,000 円（3 つまで）
-const DEFAULT_STEPS = [500, 1000];
 const validYen = (n: number) => Number.isInteger(n) && n >= 50 && n <= 10000;
 
-export function supportTiers(price: number, raw: string | undefined): number[] {
-  const given = (raw ?? "")
-    .split(",")
-    .map((s) => Number(s.trim()))
-    .filter((n) => validYen(n) && n >= price);
-  const list =
-    given.length > 0 ? given : DEFAULT_STEPS.filter((n) => n > price);
-  return [...new Set([price, ...list])].sort((a, b) => a - b).slice(0, 3);
-}
-
-// 特典つきの応援を出せるか。出せるなら、選べる金額を返す
+// くわしい分析を売る用意（鍵と販売者の表示）があるか
 export function premiumOffer(
   env: Record<string, string | undefined> = process.env,
   seller = SELLER,
 ): PremiumOffer | null {
-  const price = Number(env.SUPPORT_PRICE_YEN);
-  if (
-    !env.STRIPE_SECRET_KEY ||
-    !env.STRIPE_WEBHOOK_SECRET ||
-    !validYen(price) ||
-    !sellerReady(seller)
-  )
-    return null;
-  const tiers = supportTiers(price, env.SUPPORT_TIERS_YEN);
-  return { price, tiers, initial: tiers[Math.floor(tiers.length / 2)] };
+  return env.STRIPE_SECRET_KEY &&
+    env.STRIPE_WEBHOOK_SECRET &&
+    sellerReady(seller)
+    ? { price: PREMIUM_PRICE_YEN }
+    : null;
 }
 
 // Stripe への問い合わせは 10 秒で打ち切る（応えないまま、診断の行の鍵を持ち続けないように）
@@ -102,12 +88,12 @@ export async function createCheckoutSession(
     "line_items[0][quantity]": "1",
     "line_items[0][price_data][currency]": "jpy",
     "line_items[0][price_data][unit_amount]": String(price),
-    "line_items[0][price_data][product_data][name]":
-      "たこ診 特典つきの応援（くわしい分析・タコ占いの合言葉）",
+    "line_items[0][price_data][product_data][name]": `たこ診 ${PRODUCT_NAME}`,
     // 支払いのボタンのそばに、大事な条件をもう一度出す（特定商取引法の最終確認の表示）
-    "custom_text[submit][message]": `支払い：${PAYMENT_TERMS}。デジタルの特典のため、提供したあとの返金・取り消しはできません（特典が見られないときは返金します）。特典は結果が出てから 180 日まで見られ、診断を消すと見られなくなります。`,
+    "custom_text[submit][message]": `支払い：${PAYMENT_TERMS}。デジタルの読み物のため、提供したあとの返金・取り消しはできません（見られないときは返金します）。結果が出てから 180 日まで見られ、診断を消すと見られなくなります。支払うと、この診断の人数はふやせません。`,
     client_reference_id: surveyId,
     "metadata[survey_id]": surveyId,
+    "metadata[product]": PRODUCT_ID,
     // 選んだ金額を覚えておく。知らせを受けたとき、いまの設定ではなく、この金額と払われた金額をくらべる
     // （あとで金額の設定を変えても、払われた支払いを見落とさないため）
     "metadata[amount_yen]": String(price),
@@ -199,7 +185,9 @@ export async function startCheckout(
   surveyId: string,
   origin: string,
   price: number,
+  age: AgeGroup,
   fetchImpl: typeof fetch = fetch,
+  now = new Date(),
 ): Promise<CheckoutStart> {
   const db = await getDb();
   // 2 つのタブでほぼ同時に押されても、前のページを閉じてから作る順に並ぶよう、診断の行を押さえて進める。
@@ -226,8 +214,9 @@ export async function startCheckout(
     );
     if (!s) return null;
     await tx.query(
-      `update surveys set checkout_session_id = $2 where id = $1`,
-      [surveyId, s.id],
+      `update surveys set checkout_session_id = $2, checkout_age = $3,
+              checkout_agreed_at = $4, checkout_terms = $5 where id = $1`,
+      [surveyId, s.id, age, now, TERMS_VERSION],
     );
     return { url: s.url };
   });
@@ -264,7 +253,7 @@ interface CheckoutSession {
   payment_status?: unknown;
   amount_total?: unknown;
   client_reference_id?: unknown;
-  metadata?: { survey_id?: unknown; amount_yen?: unknown };
+  metadata?: { survey_id?: unknown; amount_yen?: unknown; product?: unknown };
 }
 
 // 本番の鍵（sk_live_。権限をしぼった鍵 rk_live_ も）か
@@ -273,19 +262,12 @@ export function isLiveKey(secretKey: string): boolean {
 }
 
 // 払われた金額が、たこ診が作った支払いのページの金額と合うか。
-// 支払いのページを作るときに入れた metadata.amount_yen（たこ診のサーバーが入れたもの）とくらべ、いまの設定にはよらない。
-// amount_yen のない、前に作ったページは、いまの選べる金額のどれかであることを確かめる
-export function amountMatches(
-  s: CheckoutSession,
-  offer: PremiumOffer | null,
-): boolean {
+// 支払いのページを作るときに入れた metadata.amount_yen（たこ診のサーバーが入れたもの）とくらべ、いまの値段にはよらない
+export function amountMatches(s: CheckoutSession): boolean {
   const amount = s.amount_total;
   if (s.currency !== "jpy" || typeof amount !== "number" || !validYen(amount))
     return false;
-  const chosen = s.metadata?.amount_yen;
-  if (chosen !== undefined && chosen !== null)
-    return typeof chosen === "string" && chosen === String(amount);
-  return Boolean(offer?.tiers.includes(amount));
+  return s.metadata?.amount_yen === String(amount);
 }
 
 // 支払いが済んだ知らせを受けて、その診断の特典を開く。同じ知らせが何度来ても 1 回だけ数える。
@@ -299,7 +281,6 @@ export async function handleStripeEvent(
     livemode?: unknown;
     data?: { object?: CheckoutSession };
   },
-  offer: PremiumOffer | null = premiumOffer(),
   secretKey = process.env.STRIPE_SECRET_KEY ?? "",
 ): Promise<"opened" | "revoked" | "ignored"> {
   // 本番の鍵のときはテストの知らせを、テストの鍵のときは本番の知らせを信じない
@@ -332,17 +313,38 @@ export async function handleStripeEvent(
   const sessionId = s.id;
   const amount = Number.isInteger(s.amount_total) ? Number(s.amount_total) : 0;
   const intent = typeof s.payment_intent === "string" ? s.payment_intent : null;
-  const matches = amountMatches(s, offer);
+  const product = s.metadata?.product === PRODUCT_ID ? PRODUCT_ID : null;
+  const matches = amountMatches(s);
   const db = await getDb();
   return db.transaction(async (tx) => {
-    const exists = await tx.query(`select 1 from surveys where id = $1`, [
-      surveyId,
-    ]);
+    const exists = await tx.query<{
+      checkout_session_id: string | null;
+      checkout_age: string | null;
+      checkout_agreed_at: Date | string | null;
+      checkout_terms: string | null;
+    }>(
+      `select checkout_session_id, checkout_age, checkout_agreed_at, checkout_terms
+         from surveys where id = $1`,
+      [surveyId],
+    );
+    // 年齢の区分などは、この支払いのページを開いたときのものだけを写す
+    const agreed =
+      exists.rows[0]?.checkout_session_id === sessionId ? exists.rows[0] : null;
     const saved = await tx.query<{ refunded_at: Date | string | null }>(
-      `insert into payments (session_id, survey_id, amount, payment_intent) values ($1, $2, $3, $4)
+      `insert into payments (session_id, survey_id, amount, payment_intent, product, age_group, agreed_at, terms_version)
+       values ($1, $2, $3, $4, $5, $6, $7, $8)
        on conflict (session_id) do update set payment_intent = coalesce(payments.payment_intent, excluded.payment_intent)
        returning refunded_at`,
-      [sessionId, exists.rows.length > 0 ? surveyId : null, amount, intent],
+      [
+        sessionId,
+        exists.rows.length > 0 ? surveyId : null,
+        amount,
+        intent,
+        product,
+        agreed?.checkout_age ?? null,
+        agreed?.checkout_agreed_at ?? null,
+        agreed?.checkout_terms ?? null,
+      ],
     );
     if (exists.rows.length === 0) return "ignored" as const;
     if (!matches) {
@@ -361,14 +363,14 @@ export async function handleStripeEvent(
           )
         ).rows.length > 0);
     if (refunded) return "ignored" as const;
-    // 特典を開き、タコ占いの合言葉を作る（もうあれば、そのまま）
+    // くわしい分析を開く。改定の前に作った支払いのページ（特典つきの応援）なら、約束どおりタコ占いの合言葉も作る
     await tx.query(
       `update surveys set premium_at = coalesce(premium_at, now()),
-              fortune_code = coalesce(fortune_code, $2)
+              fortune_code = coalesce(fortune_code, $2::text)
         where id = $1`,
-      [surveyId, newFortuneCode()],
+      [surveyId, product ? null : newFortuneCode()],
     );
-    await recordSupport(tx, surveyId, "paid");
+    if (product) await recordOffer(tx, surveyId, "paid");
     return "opened" as const;
   });
 }

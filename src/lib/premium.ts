@@ -1,5 +1,5 @@
-// 特典つきの応援で開く「くわしい分析」（仕様書 §4.11）。
-// 匿名性の決まり（§8.5）は特典でも同じ：だれが何と答えたかは出さない。問いごとの集計は、
+// 購入で開く「くわしい分析」（仕様書 §4.11）。
+// 匿名性の決まり（§8.5）は有料でも同じ：だれが何と答えたかは出さない。問いごとの集計は、
 // その問いに 1〜7 で答えた人が 3 人以上いるときだけ出し、関係ごとの内訳とは掛け合わせない。
 // 人数をふやして出し直したときは、前の結果との差が 0 か 3 人以上の問だけを出す（§5.4）。
 // 平均とばらつきは、組み合わせると 1 人ずつの答えまで割り出せるので、サーバーの中だけで使い、送らない
@@ -52,8 +52,8 @@ export interface DetailedAnalysis {
   agreed: number[];
   split: number[];
   johari: Johari | null;
-  // 自己回答と周りの平均の差が大きい問い（3 つまで。自己回答があるときだけ）
-  gaps: number[];
+  // 自分と友達で、見方の向きが分かれた問い（自己回答があるときだけ。割合の大きい順に MAX_DIVERGED つまで）
+  diverged: number[];
   // 友達 1 人ずつの見え方の図（MIN_DOTPLOT 人以上のときだけ）。軸ごとに、左の極にはっきり寄った段階から順に人数を並べる
   // mid：真ん中の段階の人のうち、左の極・右の極に少しでも寄っていた人数（残りはちょうど 0 点）。
   // median：中央値の段階（匿名性のため、点と同じ段階に丸める）
@@ -65,6 +65,20 @@ export interface DetailedAnalysis {
         median: number;
       }[]
     | null;
+}
+
+export const MAX_DIVERGED = 5;
+
+// 自分と友達で、見方の向きが分かれたか：自分が「そう思う」（5〜7）で友達の過半数が「ちがう」、またはその逆。
+// 画面に出す人数だけで決め、平均は使わない（自分の答えは直せるので、平均との差で選ぶと、
+// 答えを変えたときの出入りから友達の平均をしぼり込めるため）
+export function isDiverged(
+  q: Pick<QuestionStat, "self" | "answered" | "agree" | "disagree">,
+): boolean {
+  if (q.self === null) return false;
+  if (q.self >= 5) return q.disagree * 2 > q.answered;
+  if (q.self <= 3) return q.agree * 2 > q.answered;
+  return false;
 }
 
 // 1 人の軸の点（左の極が正）を、図の段階（0 が左端・DOT_BINS - 1 が右端）にする。
@@ -208,13 +222,17 @@ export function analyze(
     .filter((s) => s.answered * 2 >= responses.length)
     .sort((a, b) => a.sd - b.sd || a.no - b.no);
   const base = bySpread[0]?.sd ?? 0;
-  const gapOf = (s: (typeof stats)[number]) =>
-    s.self === null ? 0 : Math.abs(s.self - s.mean);
   const withSelf = stats.filter((q) => q.self !== null);
+  // ジョハリの窓も、画面に出す人数だけで選ぶ（isDiverged と同じ理由）
+  const mostAgree = (q: QuestionStat) => q.agree * 2 > q.answered;
+  const byAgree = (a: QuestionStat, b: QuestionStat) =>
+    b.agree / b.answered - a.agree / a.answered || a.no - b.no;
+  const oneSided = (q: QuestionStat) =>
+    Math.max(q.agree, q.disagree) / q.answered;
   const pick = (list: typeof stats) => list.slice(0, 2).map((q) => q.summary);
   const blind = withSelf
-    .filter((q) => q.mean >= 5 && q.self! <= 4 && q.mean - q.self! >= 1.5)
-    .sort((a, b) => b.mean - b.self! - (a.mean - a.self!))
+    .filter((q) => q.self! <= 4 && mostAgree(q))
+    .sort(byAgree)
     .slice(0, 2);
   const toneByNo = (no: number): Tone =>
     current ? QUESTIONS[no - 1].tone : "neutral";
@@ -248,10 +266,10 @@ export function analyze(
       .reverse()
       .filter((s) => s.sd > 0 && s.sd - base >= SPLIT_MARGIN)
       .map((s) => s.no),
-    gaps: [...stats]
-      .filter((s) => s.self !== null && gapOf(s) >= 1.5)
-      .sort((a, b) => gapOf(b) - gapOf(a) || a.no - b.no)
-      .slice(0, 3)
+    diverged: withSelf
+      .filter(isDiverged)
+      .sort((a, b) => oneSided(b) - oneSided(a) || a.no - b.no)
+      .slice(0, MAX_DIVERGED)
       .map((s) => s.no),
     johari:
       withSelf.length === 0
@@ -260,14 +278,14 @@ export function analyze(
             // 自分も周りも「そう思う」：開放の窓
             open: pick(
               withSelf
-                .filter((q) => q.self! >= 5 && q.mean >= 5)
-                .sort((a, b) => b.mean - a.mean),
+                .filter((q) => q.self! >= 5 && mostAgree(q))
+                .sort(byAgree),
             ),
             // 周りは「そう思う」のに、自分ではそう思っていない：盲点の窓
             blind: blind.map((q) => q.summary),
             blindTone: toneOf(blind.map((q) => toneByNo(q.no))),
             // 自分では「そう思う」のに、周りの多くが「わからない」：秘密の窓（周りがまだ知らない）。
-            // 周りが「ちがう」と答えた問いは、知らないのではなく見方がちがうので、ここには入れない（gaps で出す）
+            // 周りが「ちがう」と答えた問いは、知らないのではなく見方がちがうので、ここには入れない（diverged で出す）
             hidden: unknowns
               .sort((a, b) => b.ratio - a.ratio || a.no - b.no)
               .slice(0, 2)

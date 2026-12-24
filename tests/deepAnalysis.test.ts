@@ -26,7 +26,7 @@ const base: DetailedAnalysis = {
   questions: [q(1)],
   agreed: [1],
   split: [],
-  gaps: [],
+  diverged: [],
   johari: null,
   dots: null,
 };

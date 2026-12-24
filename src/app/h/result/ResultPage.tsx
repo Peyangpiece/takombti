@@ -10,10 +10,9 @@ import {
   MissingHost,
 } from "@/components/Shell";
 import { DeleteSurvey } from "@/components/DeleteSurvey";
-import { SupportCard, supportUrl } from "@/components/SupportCard";
-import { SpecialShare } from "@/components/SpecialShare";
+import { OfferCard } from "@/components/OfferCard";
 import dynamic from "next/dynamic";
-// くわしい分析は特典を開いた診断だけが使うので、その画面の JS を分けて読む
+// くわしい分析は、買った診断だけが使うので、その画面の JS を分けて読む
 const DetailedAnalysis = dynamic(
   () => import("@/components/DetailedAnalysis").then((m) => m.DetailedAnalysis),
   { ssr: false },
@@ -166,6 +165,7 @@ export function ResultPage() {
                 ...(insights.length > 0 || (top && top.length > 0)
                   ? [["sec-data", "友達の答え"]]
                   : []),
+                ...(view.premium ? [["sec-deep", "くわしい分析"]] : []),
                 ["sec-type", "どう見られやすい？"],
                 ["sec-strengths", "強み"],
                 ["sec-match", "相性"],
@@ -362,6 +362,38 @@ export function ResultPage() {
             </section>
           )}
 
+          {/* くわしい分析の案内。友達の答えを読んだ直後に置く（§4.11）。買った診断では、同じ場所に中身を出す */}
+          <OfferCard
+            hostKey={state.hostKey}
+            typeName={type.name}
+            n={result.n}
+            offer={view.offer}
+            premium={view.premium}
+            hasSelf={view.hasSelf}
+            selfHref={view.selfOpen ? `/h/self#${state.hostKey}` : null}
+            splitMark={view.splitMark}
+            hasDots={result.n >= 10 && view.spreads !== null}
+            canRaise={view.raiseMin !== null}
+            daysLeft={view.daysLeft}
+            deleteAt={view.deleteAt}
+            ready={!reveal}
+            onChange={() => void reload()}
+          />
+          {view.analysis && view.reading && (
+            <DetailedAnalysis
+              hostKey={state.hostKey}
+              code={result.type}
+              n={result.n}
+              axes={result.axes}
+              spreads={view.spreads}
+              analysis={view.analysis}
+              reading={view.reading}
+              selfHref={view.selfOpen ? `/h/self#${state.hostKey}` : null}
+              askFeedback={view.askFeedback}
+              canShare={!view.suspended}
+            />
+          )}
+
           {relations && (
             <details className="card">
               <summary>
@@ -455,18 +487,6 @@ export function ResultPage() {
           </details>
 
           {view.fortuneCode && <FortuneCode code={view.fortuneCode} />}
-          {view.analysis && view.reading && (
-            <DetailedAnalysis
-              code={result.type}
-              n={result.n}
-              axes={result.axes}
-              spreads={view.spreads}
-              analysis={view.analysis}
-              reading={view.reading}
-              selfHref={view.selfOpen ? `/h/self#${state.hostKey}` : null}
-            />
-          )}
-
           {!view.suspended && (
             <section id="share" className="card stack">
               <GuideTitle tako="ESFP" as="h2">
@@ -478,29 +498,11 @@ export function ResultPage() {
                 selfType={shareableSelfType(result.self)}
                 n={result.n}
                 shareId={view.shareId}
+                supporter={view.fortuneCode !== null}
                 onShareChange={() => void reload()}
               />
             </section>
           )}
-
-          {/* スペシャルな画像は応援した人だけ。「応援する」を押しただけなら応援の欄の 2 段目に、支払いが済んだらここに出す。
-              販売を止めていて応援の欄がないときも、前に贈った画像はここで使えるようにする */}
-          {(view.premium || (view.gifted && !view.offer && !supportUrl())) && (
-            <SpecialShare hostKey={state.hostKey} paid={view.premium} />
-          )}
-
-          <SupportCard
-            code={result.type}
-            n={result.n}
-            hostKey={state.hostKey}
-            offer={view.offer}
-            supporters={view.supporters}
-            premium={view.premium}
-            gifted={view.gifted}
-            daysLeft={view.daysLeft}
-            deleteAt={view.deleteAt}
-            onChange={() => void reload()}
-          />
 
           <section id="ask-more" className="stack">
             {/* 同じ呼び名・同じ人数で、新しく聞き直す（§4.11） */}
