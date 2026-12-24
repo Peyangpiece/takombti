@@ -1,6 +1,7 @@
 // 問い合わせの受付と、運営者による確認（/contact・/admin）。
 import { createHash, timingSafeEqual } from "node:crypto";
 import { getDb } from "./db";
+import { surveyIdOfShare } from "./surveys";
 import { UNITS_PER_CHAR, charLength } from "./text";
 import {
   BODY_MAX,
@@ -22,7 +23,7 @@ export interface Inquiry {
   body: string;
   replyTo: string | null;
   surveyRef: string | null;
-  // surveyRef から読み取った招待リンクの ID（あれば）
+  // surveyRef（招待リンク・公開カードのリンク）から特定できた診断の ID（あれば）
   surveyId: string | null;
   handled: boolean;
   createdAt: string;
@@ -43,6 +44,11 @@ export function surveyIdFrom(ref: string | null): string | null {
   return m ? m[1] : null;
 }
 
+// 公開カードのリンク（…/r/<ID>）から、公開リンクの ID を取り出す
+export function shareIdFrom(ref: string | null): string | null {
+  return ref?.match(/\/r\/([A-Za-z0-9_-]{16,64})/)?.[1] ?? null;
+}
+
 export type InquiryError = "bad_kind" | "empty" | "too_long";
 
 export async function createInquiry(input: {
@@ -50,7 +56,9 @@ export async function createInquiry(input: {
   body: unknown;
   replyTo?: unknown;
   surveyRef?: unknown;
-}): Promise<{ ok: true } | { ok: false; error: InquiryError }> {
+}): Promise<
+  { ok: true; kind: InquiryKind } | { ok: false; error: InquiryError }
+> {
   const kind = String(input.kind ?? "");
   if (!INQUIRY_KINDS.some((k) => k.id === kind))
     return { ok: false, error: "bad_kind" };
@@ -72,11 +80,16 @@ export async function createInquiry(input: {
     return { ok: false, error: "too_long" };
   }
   const db = await getDb();
+  // 公開カードからの報告は、受けたその場で診断を特定する（あとで公開をやめられると、たどれなくなるため）
+  const shareId = shareIdFrom(surveyRef);
+  const surveyId = shareId
+    ? await surveyIdOfShare(shareId)
+    : surveyIdFrom(surveyRef);
   await db.query(
-    `insert into inquiries (kind, body, reply_to, survey_ref) values ($1, $2, $3, $4)`,
-    [kind, body, replyTo || null, surveyRef || null],
+    `insert into inquiries (kind, body, reply_to, survey_ref, survey_id) values ($1, $2, $3, $4, $5)`,
+    [kind, body, replyTo || null, surveyRef || null, surveyId],
   );
-  return { ok: true };
+  return { ok: true, kind: kind as InquiryKind };
 }
 
 interface Row {
@@ -85,6 +98,7 @@ interface Row {
   body: string;
   reply_to: string | null;
   survey_ref: string | null;
+  survey_id: string | null;
   handled: boolean;
   created_at: Date | string;
 }
@@ -100,7 +114,7 @@ export async function listInquiries(): Promise<Inquiry[]> {
     body: r.body,
     replyTo: r.reply_to,
     surveyRef: r.survey_ref,
-    surveyId: surveyIdFrom(r.survey_ref),
+    surveyId: r.survey_id ?? surveyIdFrom(r.survey_ref),
     handled: r.handled,
     createdAt: new Date(r.created_at).toISOString(),
   }));

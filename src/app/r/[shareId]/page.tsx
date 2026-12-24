@@ -81,6 +81,11 @@ export default async function Page({ params }: Props) {
         </Link>
       </section>
       <CompareEntry shareId={shareId} />
+      <p className="muted small center">
+        いじめや嫌がらせに使われているカードは、
+        <a href={`/contact?kind=abuse&share=${shareId}`}>報告</a>
+        してください。
+      </p>
       <Disclaimer />
     </main>
   );

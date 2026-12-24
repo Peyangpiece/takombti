@@ -1,6 +1,7 @@
 // 分析の文（仕様書 §7.5）：言い切りすぎない・矛盾して見えないこと
 import { describe, expect, it } from "vitest";
 import {
+  D6_BRIGHT,
   describeInsight,
   describeRelations,
   describeSelfAxis,
@@ -8,7 +9,13 @@ import {
   fewDataMessage,
   selfSummaryLabel,
 } from "../src/lib/describe";
-import { isLoose, weakAxes, type AxisResult } from "../src/lib/scoring";
+import { QUESTIONS } from "../src/data/questions";
+import {
+  isLoose,
+  weakAxes,
+  type AxisResult,
+  type Insight,
+} from "../src/lib/scoring";
 
 function axis(
   axis: AxisResult["axis"],
@@ -87,7 +94,31 @@ describe("D5・D6 が判定と逆向きのとき", () => {
       2,
       introvert,
     ).text;
+    expect(t).toBe(
+      "友達からは、相手のペースを見てから話す人に見えているのかもしれません。『初対面の人にも自分から話しかける』は、4 人中 3 人が「ちがう」寄りでした",
+    );
+  });
+  it("長所として書いた問には、すべて反対側の言い方がある。ほかの問は、これまでの文", () => {
+    for (const q of QUESTIONS)
+      expect(Boolean(D6_BRIGHT[q.no]), `Q${q.no}`).toBe(q.tone === "positive");
+    const d6 = {
+      rule: "D6",
+      params: { no: 3, answered: 3, count: 3, N: 3 },
+    } as const;
+    const t = describeInsight(d6, 3).text;
     expect(t).toContain("あまりしない行動のようです");
+    expect(t).not.toContain("全員");
+    // 1 版の結果は問の番号がちがうので、言いかえを当てない
+    expect(
+      describeInsight({ ...d6, params: { ...d6.params, no: 1 } }, 1).text,
+    ).toContain("あまりしない行動のようです");
+  });
+  it("D2：そろってこう映っていると言うのは、65% 以上の軸だけ", () => {
+    const d2: Insight = { rule: "D2", params: { poles: ["E", "S"], N: 3 } };
+    const axes = [axis("A1", "E", 70), axis("A2", "S", 54)];
+    expect(describeInsight(d2, 3, axes).text).toBe(
+      "**外向**は 3 人全員の意見が一致。答えた友達には、そろってこう映っています。**現実**は 3 人とも同じ向き。ただ、寄り方ははっきりとまでは言えません",
+    );
   });
   it("55% 以上なら「わずかに」は付けない。ど真ん中の軸と 1 版の結果では、ずれと言わない", () => {
     const strong = [axis("A1", "I", 70), ...introvert.slice(1)];

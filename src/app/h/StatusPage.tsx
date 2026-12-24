@@ -8,6 +8,7 @@ import { NotifyCard } from "@/components/NotifyCard";
 import { RemindShare } from "@/components/InviteShare";
 import { SelfPrompt } from "@/components/SelfPrompt";
 import { Octopus } from "@/components/Octopus";
+import { SuspendedHost } from "@/components/Suspended";
 import { useHost } from "@/components/useHost";
 import { hostApi, useClientValue } from "@/lib/client";
 
@@ -92,6 +93,8 @@ export function StatusPage() {
       </main>
     );
   }
+
+  if (view.suspended) return <SuspendedHost hostKey={hostKey} />;
 
   return (
     <main className="page stack">

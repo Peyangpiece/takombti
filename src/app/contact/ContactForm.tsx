@@ -125,7 +125,7 @@ export function ContactForm({
               htmlFor="survey-ref"
               style={{ marginBottom: 0 }}
             >
-              対象の診断の招待リンク（わかれば）
+              対象の診断のリンク（わかれば）
             </label>
             <input
               id="survey-ref"
@@ -137,7 +137,7 @@ export function ContactForm({
               autoComplete="off"
             />
             <p className="muted small">
-              「/a/」が入ったリンクです。管理用リンク（「#」が入ったもの）は書かないでください。
+              招待リンク（「/a/」が入ったもの）か、結果のカードのリンク（「/r/」が入ったもの）です。管理用リンク（「#」が入ったもの）は書かないでください。
             </p>
             {hostLinkPasted && (
               <p className="error">

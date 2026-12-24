@@ -9,6 +9,13 @@ type Props = { params: Promise<{ surveyId: string }> };
 
 export const dynamic = "force-dynamic";
 
+const INVITE_IMAGE = {
+  url: "/og-invite.png",
+  width: 1200,
+  height: 630,
+  alt: "友達のこと、教えて！ 16問・約3分・匿名で答える、たこ診",
+};
+
 // 1 回の表示につき 1 回だけデータベースに問い合わせる（同じ表示の中で何度呼んでも、結果を使い回す）
 const loadPublic = cache((surveyId: string) => getPublic(surveyId));
 
@@ -22,6 +29,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     return { title: "友達について答えて", robots: { index: false } };
   }
   if (!view) return { title: "診断が見つかりません", robots: { index: false } };
+  if (view.suspended)
+    return { title: "受付を止めている診断", robots: { index: false } };
   const title = `${view.nickname}について答えて`;
   return {
     title,
@@ -29,8 +38,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     robots: { index: false },
     openGraph: {
       title: `${title}｜たこ診`,
-      description: `${ANSWER_TIME_LABEL}・16 問・匿名で答えられます`,
+      description: `友達から見た 16 タイプがわかる診断。${ANSWER_TIME_LABEL}・16 問・匿名・登録なしで答えられます`,
+      // openGraph を書くと、上の階層（src/app/opengraph-image.tsx）の画像は引き継がれないので、ここで指定する。
+      // どの診断でも同じ画像で、呼び名は入れない。毎回描かず、置いてあるファイルを返す
+      images: [INVITE_IMAGE],
     },
+    twitter: { card: "summary_large_image", images: [INVITE_IMAGE] },
   };
 }
 

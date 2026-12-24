@@ -233,6 +233,22 @@ create table if not exists rate_limits (
   count        integer not null
 );
 create index if not exists rate_limits_window_idx on rate_limits (window_start);
+
+-- 運営者が、報告された診断を一時停止した日時（§8.6）。停止中は回答の受付と公開カードを止める。null に戻すと元どおり
+alter table surveys add column if not exists suspended_at timestamptz null;
+-- 問い合わせを受けたときに特定できた診断の ID。公開カード（/r/）からの報告は、あとで公開をやめられると
+-- 診断をたどれなくなるので、受けたその場で引いておく
+alter table inquiries add column if not exists survey_id text null;
+-- 新しい診断の作成だけを止めているか（大量作成などのとき、運営者が /admin で切りかえる。§8.4）
+alter table schema_meta add column if not exists create_paused_at timestamptz null;
+
+-- 運営者への通知の送り先（いじめ・削除などの報告が届いたとき。§11.10）。診断の通知とちがい、送っても消さない
+create table if not exists admin_push (
+  endpoint   text primary key,
+  p256dh     text not null,
+  auth       text not null,
+  created_at timestamptz not null default now()
+);
 `;
 
 // SCHEMA_SQL のあとに、版の番号の順に 1 回だけ流すデータの直し。前の番号から上げるときだけ流れる
@@ -284,6 +300,12 @@ alter table responses alter column created_at set default date_trunc('day', now(
     // 2026-11-05：自己回答を結果が出たあとにもできるようにした（§4.4）。surveys.self_after_result を足した。
     // 列は SCHEMA_SQL で足す。前からある自己回答は、結果を見る前にしか保存できなかったので false のままでよい
     version: 4,
+    sql: ``,
+  },
+  {
+    // 2026-12-24：報告への対応（§8.6）。surveys.suspended_at・inquiries.survey_id・schema_meta.create_paused_at・admin_push を足した。
+    // 列と表は SCHEMA_SQL で足すので、直すデータはない
+    version: 5,
     sql: ``,
   },
 ];

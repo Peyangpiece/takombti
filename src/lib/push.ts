@@ -458,30 +458,130 @@ export async function notifyCompleted(
       }),
     ),
   };
-  let sent = 0;
-  await Promise.all(
-    rows.map(async (t) => {
-      try {
-        const body = await encryptPayload(
-          t,
-          t.role === "respondent" ? payloads.respondent : payloads.host,
-        );
-        const res = await send(t.endpoint, {
-          method: "POST",
-          headers: {
-            authorization: await vapidHeader(t.endpoint, keys),
-            "content-encoding": "aes128gcm",
-            "content-type": "application/octet-stream",
-            ttl: String(TTL),
-            urgency: "normal",
-          },
-          body,
-        });
-        if (res.status >= 200 && res.status < 300) sent++;
-      } catch {
-        // 届かなくても、結果は回答状況の画面とトップで見られる
-      }
+  const results = await Promise.all(
+    rows.map((t) =>
+      sendPush(
+        t,
+        t.role === "respondent" ? payloads.respondent : payloads.host,
+        keys,
+        "normal",
+        send,
+      ),
+    ),
+  );
+  // 届かなくても、結果は回答状況の画面とトップで見られる
+  return results.filter((r) => r === "sent").length;
+}
+
+// 1 つの送り先に送る。gone は、送り先がもう使えない（通知をやめた・アプリを消した）とき
+async function sendPush(
+  target: PushTarget,
+  payload: Uint8Array,
+  keys: VapidKeys,
+  urgency: "normal" | "high",
+  send: Sender,
+): Promise<"sent" | "gone" | "failed"> {
+  try {
+    const res = await send(target.endpoint, {
+      method: "POST",
+      headers: {
+        authorization: await vapidHeader(target.endpoint, keys),
+        "content-encoding": "aes128gcm",
+        "content-type": "application/octet-stream",
+        ttl: String(TTL),
+        urgency,
+      },
+      body: await encryptPayload(target, payload),
+    });
+    if (res.status >= 200 && res.status < 300) return "sent";
+    return res.status === 404 || res.status === 410 ? "gone" : "failed";
+  } catch {
+    return "failed";
+  }
+}
+
+// ---------- 運営者への通知（§8.6・§11.10） ----------
+// いじめ・嫌がらせの報告と、データの削除などの依頼が届いたら、運営者の端末にすぐ知らせる。
+// 問い合わせの本文・連絡先・診断の ID は入れない（ロック画面に出ることがあるため）。中身は /admin で読む
+
+// 登録できる運営者の端末の数
+export const MAX_ADMIN_SUBSCRIPTIONS = 10;
+
+export async function addAdminSubscription(
+  input: unknown,
+): Promise<"ok" | "invalid" | "full"> {
+  const target = parseSubscription(input);
+  if (!target) return "invalid";
+  const db = await getDb();
+  const { rows } = await db.query<{ n: number }>(
+    `select count(*)::int as n from admin_push where endpoint <> $1`,
+    [target.endpoint],
+  );
+  if (Number(rows[0].n) >= MAX_ADMIN_SUBSCRIPTIONS) return "full";
+  await db.query(
+    `insert into admin_push (endpoint, p256dh, auth) values ($1, $2, $3)
+     on conflict (endpoint) do update set p256dh = $2, auth = $3`,
+    [target.endpoint, target.p256dh, target.auth],
+  );
+  return "ok";
+}
+
+export async function hasAdminSubscription(
+  endpoint: unknown,
+): Promise<boolean> {
+  if (typeof endpoint !== "string" || endpoint.length > 1000) return false;
+  const db = await getDb();
+  const { rows } = await db.query(
+    `select 1 from admin_push where endpoint = $1`,
+    [endpoint],
+  );
+  return rows.length > 0;
+}
+
+export async function removeAdminSubscription(
+  endpoint: unknown,
+): Promise<void> {
+  if (typeof endpoint !== "string" || endpoint.length > 1000) return;
+  const db = await getDb();
+  await db.query(`delete from admin_push where endpoint = $1`, [endpoint]);
+}
+
+const ADMIN_MESSAGES = {
+  abuse: "いじめ・嫌がらせの報告が届きました",
+  data: "データの削除・開示などの依頼が届きました",
+  test: "通知の確かめです",
+} as const;
+
+export type AdminNotice = keyof typeof ADMIN_MESSAGES;
+
+export function isAdminNotice(kind: string): kind is AdminNotice {
+  return kind === "abuse" || kind === "data";
+}
+
+// 登録ずみの運営者の端末すべてに送り、届いた数を返す。もう使えない送り先だけを消す
+export async function notifyAdmins(
+  kind: AdminNotice,
+  send: Sender = defaultSender,
+): Promise<number> {
+  const db = await getDb();
+  const { rows } = await db.query<PushTarget>(
+    `select endpoint, p256dh, auth from admin_push`,
+  );
+  if (rows.length === 0) return 0;
+  const keys = await vapidKeys(db);
+  const payload = enc.encode(
+    JSON.stringify({
+      title: ADMIN_MESSAGES[kind],
+      body: "運営者のページで確かめてください",
+      kind: "admin",
     }),
   );
-  return sent;
+  const results = await Promise.all(
+    rows.map(async (t) => {
+      const r = await sendPush(t, payload, keys, "high", send);
+      if (r === "gone") await removeAdminSubscription(t.endpoint);
+      return r;
+    }),
+  );
+  return results.filter((r) => r === "sent").length;
 }

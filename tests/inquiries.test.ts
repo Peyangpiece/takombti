@@ -39,7 +39,7 @@ describe("問い合わせ", () => {
   it("受け付けて、一覧・対応済み・削除ができる", async () => {
     expect(
       await createInquiry({ kind: "bug", body: "  画面が止まる  " }),
-    ).toEqual({ ok: true });
+    ).toEqual({ ok: true, kind: "bug" });
     const [q] = await listInquiries();
     expect(q).toMatchObject({
       kind: "bug",

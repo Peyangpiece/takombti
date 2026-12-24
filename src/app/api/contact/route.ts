@@ -1,5 +1,7 @@
 import type { NextRequest } from "next/server";
 import { createInquiry } from "@/lib/inquiries";
+import { isAdminNotice, notifyAdmins } from "@/lib/push";
+import { afterResponse } from "@/lib/after";
 import { allowResponse, clientIp, json, readJson } from "@/lib/http";
 
 export async function POST(req: NextRequest) {
@@ -16,5 +18,9 @@ export async function POST(req: NextRequest) {
     replyTo: body.replyTo,
     surveyRef: body.surveyRef,
   });
-  return r.ok ? json({ ok: true }, 201) : json({ error: r.error }, 400);
+  if (!r.ok) return json({ error: r.error }, 400);
+  // いじめ・嫌がらせの報告と、削除などの依頼は、運営者にすぐ知らせる（中身は送らない。§8.6）
+  if (isAdminNotice(r.kind))
+    await afterResponse(notifyAdmins(r.kind), "運営者への通知");
+  return json({ ok: true }, 201);
 }

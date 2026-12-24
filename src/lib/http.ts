@@ -122,6 +122,11 @@ export function setSurveyCookie(
 // IPv6 は利用者ごとに /64 の範囲をもらうことが多く、その中でいくらでもアドレスを変えられるので、/64 でまとめて数える
 const WINDOW_MS = 60 * 60 * 1000;
 export const RATE_LIMIT = 10;
+// 診断の作成は、同じ回線から 1 時間に 100 件まで。学校・サークル・携帯電話の回線は多くの人で同じアドレスを使い、
+// 10 件では集団で使ったときに止まってしまうため。かわりに、機械で一気に作られるのを 1 分に 30 件までで止める（§8.4）
+export const CREATE_LIMIT = 100;
+export const CREATE_BURST_LIMIT = 30;
+const BURST_WINDOW_MS = 60 * 1000;
 // 同じ診断への回答は、同じ回線から 1 時間に 20 件まで（受け付けた回答だけ数える）。
 // 学校・会社・携帯電話の回線は多くの人で同じアドレスを使うので、ほかの操作より多めにする
 export const RESPONSE_LIMIT = 20;
@@ -209,12 +214,33 @@ export async function isLimited(
   return rows.length > 0 && Number(rows[0].count) >= limit;
 }
 
-// 1 回数えて、上限の中なら true。1 時間ごとに数え直す（最初に数えた時から 1 時間）
+// 診断を作ってよいか。先に短い時間の制限を見て、通ったものだけを 1 時間の数に入れる
+export async function allowCreate(
+  ip: string,
+  now = Date.now(),
+): Promise<"ok" | "busy" | "rate_limited"> {
+  if (
+    !(await allowResponse(
+      ip,
+      "create-burst",
+      now,
+      CREATE_BURST_LIMIT,
+      BURST_WINDOW_MS,
+    ))
+  )
+    return "busy";
+  return (await allowResponse(ip, "create", now, CREATE_LIMIT))
+    ? "ok"
+    : "rate_limited";
+}
+
+// 1 回数えて、上限の中なら true。windowMs（ふだんは 1 時間）ごとに数え直す（最初に数えた時から）
 export async function allowResponse(
   ip: string,
   scope: string,
   now = Date.now(),
   limit = RATE_LIMIT,
+  windowMs = WINDOW_MS,
 ): Promise<boolean> {
   const db = await getDb();
   const at = new Date(now);
@@ -224,7 +250,7 @@ export async function allowResponse(
        count = case when rate_limits.window_start <= $3 then 1 else rate_limits.count + 1 end,
        window_start = case when rate_limits.window_start <= $3 then $2 else rate_limits.window_start end
      returning count`,
-    [keyOf(ip, scope), at, new Date(now - WINDOW_MS)],
+    [keyOf(ip, scope), at, new Date(now - windowMs)],
   );
   // ときどき、1 時間を過ぎた記録を消す（定時処理でも消す）
   if (Math.random() < 0.01) await cleanupRateLimits(now);
