@@ -26,6 +26,8 @@ interface Props {
   shareId: string | null;
   // 自分で答えていれば、画像に「自分で思うタイプ」を並べられる（null なら出さない）
   selfType?: TypeCode | null;
+  // サポーターのシールを入れられるか（前に「特典つきの応援」を申し込んだ診断だけ）
+  supporter?: boolean;
   onShareChange: () => void;
 }
 
@@ -35,10 +37,14 @@ export function ResultShare({
   n,
   shareId,
   selfType = null,
+  supporter = false,
   onShareChange,
 }: Props) {
   const [busy, setBusy] = useState<string | null>(null);
   const [withSelf, setWithSelf] = useState(true);
+  // 金の枠の画像（だれでも無料）と、サポーターのシール
+  const [gold, setGold] = useState(false);
+  const [seal, setSeal] = useState(true);
   const showSelf = selfType !== null && withSelf;
   const [msg, setMsg] = useState<string | null>(null);
   const origin = typeof window === "undefined" ? "" : shareOrigin();
@@ -150,8 +156,31 @@ export function ResultShare({
 
   return (
     <div className="stack">
-      {/* 画像の見本を見せ、長押しで保存・共有する。スペシャルな画像は、応援した人の欄にだけ出す */}
-      <SharePreviews hostKey={hostKey} withSelf={showSelf} />
+      {/* 画像の見本を見せ、長押しで保存・共有する。金の枠は、だれでも選べる */}
+      <SharePreviews
+        hostKey={hostKey}
+        withSelf={showSelf}
+        special={gold}
+        supporter={supporter && seal}
+      />
+      <label className="check small">
+        <input
+          type="checkbox"
+          checked={gold}
+          onChange={(e) => setGold(e.target.checked)}
+        />
+        金の枠にする
+      </label>
+      {supporter && gold && (
+        <label className="check small">
+          <input
+            type="checkbox"
+            checked={seal}
+            onChange={(e) => setSeal(e.target.checked)}
+          />
+          「サポーター」のシールを入れる（金額は入りません）
+        </label>
+      )}
       {selfType !== null && (
         <label className="small" style={{ display: "flex", gap: 8 }}>
           <input

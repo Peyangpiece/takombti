@@ -1,7 +1,7 @@
-// 特典つきの応援の、申し込みの条件（仕様書 §4.11）。画面（SupportCard）・Stripe の支払いのページ・
+// くわしい分析の、申し込みの条件（仕様書 §4.11）。画面（OfferCard）・Stripe の支払いのページ・
 // サーバーの確かめで同じ値を使う。画面の JS からも読むので、サーバーだけの部品（データベースなど）は入れない
 
-// 特典を見られる日（保存期限までの残り日数。切り上げ）が、これより少ない診断では売らない
+// 見られる日（保存期限までの残り日数。切り上げ）が、これより少ない診断では売らない
 // （支払ってすぐ見られなくなるのを防ぐ）
 export const MIN_PREMIUM_DAYS = 7;
 
@@ -9,7 +9,7 @@ export const MIN_PREMIUM_DAYS = 7;
 export const PAYMENT_TERMS =
   "クレジットカード・Apple Pay・Google Pay。申し込んだときに支払いが確定します";
 
-// 残り日数（HostView.daysLeft）から、特典つきの応援を出せるか
+// 残り日数（HostView.daysLeft）から、くわしい分析を売れるか
 export function premiumSellable(daysLeft: number | null): boolean {
   return daysLeft !== null && daysLeft >= MIN_PREMIUM_DAYS;
 }
@@ -18,4 +18,22 @@ export function premiumSellable(daysLeft: number | null): boolean {
 export function jstMonthDay(at: string | Date): string {
   const jst = new Date(new Date(at).getTime() + 9 * 60 * 60 * 1000);
   return `${jst.getUTCMonth() + 1}月${jst.getUTCDate()}日`;
+}
+
+// 商品の名前と値段（税込・1 回だけ）
+export const PRODUCT_NAME = "くわしい分析「友達との答え合わせ」";
+export const PREMIUM_PRICE_YEN = 500;
+// payments.product と、支払いのページの metadata に入れる商品の印
+export const PRODUCT_ID = "analysis";
+// 支払いの前に見せる条件の文の版。条件の表・年齢の選択の文を変えたら、日付を変える
+export const TERMS_VERSION = "2027-01-12";
+
+// 支払いの前に選ぶ年齢の区分
+export type AgeGroup = "adult" | "minor";
+export const AGE_LABEL: Record<AgeGroup, string> = {
+  adult: "18 歳以上です",
+  minor: "18 歳未満で、保護者の同意を得ています",
+};
+export function isAgeGroup(v: unknown): v is AgeGroup {
+  return v === "adult" || v === "minor";
 }

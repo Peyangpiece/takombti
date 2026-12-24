@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { ThanksPage } from "./ThanksPage";
 
 export const metadata: Metadata = {
-  title: "応援ありがとうございます",
+  title: "支払いの確認",
   robots: { index: false },
 };
 

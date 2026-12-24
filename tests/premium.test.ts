@@ -10,6 +10,7 @@ import {
   vi,
 } from "vitest";
 import { createPgliteDb, migrate, setDbForTest, type Db } from "../src/lib/db";
+import { closeShop, openShop } from "./openShop";
 import { QUESTIONS, SUMMARIES_V1 } from "../src/data/questions";
 import { NOT_ASKED } from "../src/lib/scoring";
 import {
@@ -29,13 +30,11 @@ import {
   startCheckout,
   handleStripeEvent,
   premiumOffer,
-  supportTiers,
   verifyStripeSignature,
 } from "../src/lib/stripe";
 import {
   createSurvey,
   getHost,
-  giveGift,
   raiseTarget,
   saveSelf,
   submitResponse,
@@ -50,7 +49,6 @@ import {
   PAYMENT_TERMS,
   premiumSellable,
 } from "../src/lib/premiumTerms";
-import { summarizeSupport, supporterCount } from "../src/lib/supportStats";
 
 let db: Db;
 
@@ -106,7 +104,7 @@ describe("くわしい分析", () => {
     const a = analyze([r1, r2, r3], self);
     expect(a.split[0]).toBe(1);
     expect(a.agreed).not.toContain(1);
-    expect(a.gaps).toEqual([2]);
+    expect(a.diverged).toEqual([2]);
   });
 
   it("答えの分かれ方に差がないときは、分かれた問いに入れない", () => {
@@ -314,32 +312,14 @@ describe("出せるかどうか", () => {
   const env = {
     STRIPE_SECRET_KEY: "sk_test_x",
     STRIPE_WEBHOOK_SECRET: "whsec_x",
-    SUPPORT_PRICE_YEN: "300",
   };
-  it("鍵・値段・販売者の表示がそろったときだけ出す", () => {
-    expect(premiumOffer(env, seller)).toEqual({
-      price: 300,
-      tiers: [300, 500, 1000],
-      initial: 500,
-    });
+  it("鍵と販売者の表示がそろったときだけ出す", () => {
+    expect(premiumOffer(env, seller)).toEqual({ price: 500 });
     expect(premiumOffer({ ...env, STRIPE_SECRET_KEY: "" }, seller)).toBeNull();
-    expect(
-      premiumOffer({ ...env, SUPPORT_PRICE_YEN: "10" }, seller),
-    ).toBeNull();
     expect(premiumOffer(env, { ...seller, name: "" })).toBeNull();
     expect(
       premiumOffer(env, { ...seller, discloseOnRequest: false }),
     ).toBeNull();
-  });
-});
-
-describe("選べる金額", () => {
-  it("いちばん安い金額と 500 円・1,000 円の 3 つ。真ん中をはじめに選んでおく", () => {
-    expect(supportTiers(300, undefined)).toEqual([300, 500, 1000]);
-    expect(supportTiers(500, undefined)).toEqual([500, 1000]);
-    expect(supportTiers(300, "300, 800,2000")).toEqual([300, 800, 2000]);
-    // 安すぎる・形がちがう金額は使わず、いちばん安い金額は必ず入れる。多くても 3 つ
-    expect(supportTiers(300, "100,abc,500,700,900")).toEqual([300, 500, 700]);
   });
 });
 
@@ -384,10 +364,22 @@ describe("支払いのページ", () => {
       );
     }) as unknown as typeof fetch;
     expect(
-      await startCheckout(s.surveyId, "https://t.example", 300, fakeFetch),
+      await startCheckout(
+        s.surveyId,
+        "https://t.example",
+        300,
+        "adult",
+        fakeFetch,
+      ),
     ).toEqual({ url: "https://checkout.stripe.com/c/1" });
     expect(calls.filter((u) => u.endsWith("/expire"))).toEqual([]);
-    await startCheckout(s.surveyId, "https://t.example", 500, fakeFetch);
+    await startCheckout(
+      s.surveyId,
+      "https://t.example",
+      500,
+      "adult",
+      fakeFetch,
+    );
     expect(calls.filter((u) => u.endsWith("/expire"))).toEqual([
       "https://api.stripe.com/v1/checkout/sessions/cs_1/expire",
     ]);
@@ -411,75 +403,54 @@ describe("特典を開く", () => {
         amount_total: 300,
         currency: "jpy",
         client_reference_id: surveyId,
-        metadata: { survey_id: surveyId },
+        metadata: { survey_id: surveyId, amount_yen: "300" },
       },
     },
   });
-  const OFFER = { price: 300, tiers: [300, 500, 1000], initial: 500 };
   // 知らせの確かめ（§4.11）に使う、選べる金額と鍵を固定する
   beforeAll(() => {
     process.env.STRIPE_SECRET_KEY = "sk_test_x";
     process.env.STRIPE_WEBHOOK_SECRET = "whsec_x";
-    process.env.SUPPORT_PRICE_YEN = "300";
   });
 
-  it("たこ診が作った支払いでない知らせは無視する（診断 ID は metadata だけ・円・選べる金額・本番とテスト）", async () => {
+  it("たこ診が作った支払いでない知らせは無視する（診断 ID は metadata だけ・円・金額・本番とテスト）", async () => {
     const s = await completed();
     const base = paid(s.surveyId, "cs_v1");
     // client_reference_id だけ（Payment Link などで訪問者が付けられる）
     const refOnly = JSON.parse(JSON.stringify(base));
     delete refOnly.data.object.metadata;
-    expect(await handleStripeEvent(refOnly, OFFER)).toBe("ignored");
+    expect(await handleStripeEvent(refOnly)).toBe("ignored");
     // 通貨がちがう
     const usd = JSON.parse(JSON.stringify(base));
     usd.data.object.currency = "usd";
-    expect(await handleStripeEvent(usd, OFFER)).toBe("ignored");
-    // 選べる金額にない
+    expect(await handleStripeEvent(usd)).toBe("ignored");
+    // 作ったときの金額とちがう
     const cheap = JSON.parse(JSON.stringify(base));
     cheap.data.object.amount_total = 50;
-    expect(await handleStripeEvent(cheap, OFFER)).toBe("ignored");
+    expect(await handleStripeEvent(cheap)).toBe("ignored");
     // 本番の鍵なのにテストの知らせ
     expect(
-      await handleStripeEvent({ ...base, livemode: false }, OFFER, "sk_live_x"),
+      await handleStripeEvent({ ...base, livemode: false }, "sk_live_x"),
     ).toBe("ignored");
     expect(
-      await handleStripeEvent({ ...base, livemode: true }, OFFER, "sk_test_x"),
+      await handleStripeEvent({ ...base, livemode: true }, "sk_test_x"),
     ).toBe("ignored");
-    // 特典を出していない（設定がない）ときも開かない
-    expect(await handleStripeEvent(base, null)).toBe("ignored");
     expect((await getHost(s.hostKey))!.premium).toBe(false);
     // そろっていれば開く
     expect(
-      await handleStripeEvent({ ...base, livemode: false }, OFFER, "sk_test_x"),
+      await handleStripeEvent({ ...base, livemode: false }, "sk_test_x"),
     ).toBe("opened");
   });
 
-  it("「応援する」を押すと、スペシャルな画像だけが先に開く（くわしい分析は開かない）", async () => {
+  it("金の枠の画像は、だれでも無料で作れる", async () => {
     const s = await completed();
-    const before = (await getHost(s.hostKey))!;
-    expect([before.gifted, before.special, before.premium]).toEqual([
-      false,
-      false,
-      false,
-    ]);
-    const img = (special: boolean) =>
-      image(
-        new NextRequest(
-          `https://takoshin.example/api/host/image?size=wide${special ? "&special=1" : ""}`,
-          { headers: { "x-host-key": s.hostKey } },
-        ),
-      );
-    expect((await img(true)).status).toBe(403);
-    expect(await giveGift(s.hostKey)).toBe("ok");
-    expect(await giveGift(s.hostKey)).toBe("ok");
-    const after = (await getHost(s.hostKey))!;
-    expect([after.gifted, after.special, after.premium]).toEqual([
-      true,
-      true,
-      false,
-    ]);
-    expect(after.analysis).toBeNull();
-    expect(await giveGift("x".repeat(22))).toBe("not_found");
+    const res = await image(
+      new NextRequest(
+        "https://takoshin.example/api/host/image?size=wide&special=1",
+        { headers: { "x-host-key": s.hostKey } },
+      ),
+    );
+    expect(res.status).toBe(200);
   });
 
   it("自分で思うタイプは、自分で答えた診断だけ画像に入れられる", async () => {
@@ -527,12 +498,6 @@ describe("特典を開く", () => {
       ),
     );
     expect(res.status).toBe(200);
-  });
-
-  it("結果が出ていない診断には贈れない", async () => {
-    const s = await createSurvey({ nickname: "たろう", targetCount: 3 });
-    if (!s.ok) throw new Error();
-    expect(await giveGift(s.hostKey)).toBe("not_open");
   });
 
   it("支払いの知らせで特典が開き、くわしい分析が返る。同じ知らせは 1 回だけ数える", async () => {
@@ -625,7 +590,6 @@ describe("Stripe の知らせの受け口（/api/stripe/webhook）", () => {
 
 // 点検で見つかった支払いの欠陥の直し（§4.11・§5.4）
 describe("支払いの守り", () => {
-  const OFFER = { price: 300, tiers: [300, 500, 1000], initial: 500 };
   async function completed() {
     const s = await createSurvey({ nickname: "はなこ", targetCount: 3 });
     if (!s.ok) throw new Error();
@@ -647,7 +611,11 @@ describe("支払いの守り", () => {
         payment_status: "paid",
         amount_total: amount,
         currency: "jpy",
-        metadata: { survey_id: surveyId, ...metadata },
+        metadata: {
+          survey_id: surveyId,
+          amount_yen: String(amount),
+          ...metadata,
+        },
         ...extra,
       },
     },
@@ -718,10 +686,10 @@ describe("支払いの守り", () => {
     const s = await completed();
     const ev = paidEvent(s.surveyId, "cs_rk", 300);
     expect(
-      await handleStripeEvent({ ...ev, livemode: false }, OFFER, "rk_live_x"),
+      await handleStripeEvent({ ...ev, livemode: false }, "rk_live_x"),
     ).toBe("ignored");
     expect(
-      await handleStripeEvent({ ...ev, livemode: true }, OFFER, "rk_live_x"),
+      await handleStripeEvent({ ...ev, livemode: true }, "rk_live_x"),
     ).toBe("opened");
   });
 
@@ -729,34 +697,33 @@ describe("支払いの守り", () => {
     const s = await completed();
     // 設定を外した・金額を変えたあとでも、作ったときの金額どおりなら開く
     const ev = paidEvent(s.surveyId, "cs_meta", 700, {}, { amount_yen: "700" });
-    expect(await handleStripeEvent(ev, null)).toBe("opened");
+    expect(await handleStripeEvent(ev)).toBe("opened");
     expect((await getHost(s.hostKey))!.premium).toBe(true);
     expect(await paymentRow("cs_meta")).toEqual({
       amount: 700,
       survey_id: s.surveyId,
     });
     expect(
-      amountMatches(
-        { currency: "jpy", amount_total: 700, metadata: { amount_yen: "700" } },
-        null,
-      ),
+      amountMatches({
+        currency: "jpy",
+        amount_total: 700,
+        metadata: { amount_yen: "700" },
+      }),
     ).toBe(true);
     // 円でない・範囲の外の金額は合わない
     expect(
-      amountMatches(
-        { currency: "usd", amount_total: 700, metadata: { amount_yen: "700" } },
-        OFFER,
-      ),
+      amountMatches({
+        currency: "usd",
+        amount_total: 700,
+        metadata: { amount_yen: "700" },
+      }),
     ).toBe(false);
     expect(
-      amountMatches(
-        {
-          currency: "jpy",
-          amount_total: 20000,
-          metadata: { amount_yen: "20000" },
-        },
-        OFFER,
-      ),
+      amountMatches({
+        currency: "jpy",
+        amount_total: 20000,
+        metadata: { amount_yen: "20000" },
+      }),
     ).toBe(false);
   });
 
@@ -771,7 +738,7 @@ describe("支払いの守り", () => {
         {},
         { amount_yen: "500" },
       );
-      expect(await handleStripeEvent(ev, OFFER)).toBe("ignored");
+      expect(await handleStripeEvent(ev)).toBe("ignored");
       expect((await getHost(s.hostKey))!.premium).toBe(false);
       expect(await paymentRow("cs_bad")).toEqual({
         amount: 300,
@@ -780,17 +747,19 @@ describe("支払いの守り", () => {
       // 記録に出すのは決済の ID だけ
       expect(err).toHaveBeenCalledWith(expect.stringContaining("cs_bad"));
       expect(String(err.mock.calls[0][0])).not.toContain(s.surveyId);
-      // amount_yen のない前のページ：いまの選べる金額になければ開かないが、記録は残す
-      const old = paidEvent(s.surveyId, "cs_old", 400);
-      expect(await handleStripeEvent(old, OFFER)).toBe("ignored");
+      // amount_yen のない支払いは、たこ診が作ったページのものと言えないので開かないが、記録は残す
+      const old = paidEvent(
+        s.surveyId,
+        "cs_old",
+        400,
+        {},
+        { amount_yen: undefined },
+      );
+      expect(await handleStripeEvent(old)).toBe("ignored");
       expect(await paymentRow("cs_old")).toEqual({
         amount: 400,
         survey_id: s.surveyId,
       });
-      // 特典を出していない（設定がない）ときも、記録は残す
-      const off = paidEvent(s.surveyId, "cs_off", 300);
-      expect(await handleStripeEvent(off, null)).toBe("ignored");
-      expect(await paymentRow("cs_off")).toBeDefined();
       expect((await getHost(s.hostKey))!.premium).toBe(false);
     } finally {
       err.mockRestore();
@@ -802,22 +771,19 @@ describe("支払いの守り", () => {
     const ev = paidEvent(s.surveyId, "cs_ref", 300, {
       payment_intent: "pi_ref",
     });
-    expect(await handleStripeEvent(ev, OFFER)).toBe("opened");
+    expect(await handleStripeEvent(ev)).toBe("opened");
     expect(
-      await handleStripeEvent(
-        {
-          type: "charge.refunded",
-          data: { object: { payment_intent: "pi_ref", refunded: true } },
-        },
-        OFFER,
-      ),
+      await handleStripeEvent({
+        type: "charge.refunded",
+        data: { object: { payment_intent: "pi_ref", refunded: true } },
+      }),
     ).toBe("revoked");
-    expect(await handleStripeEvent(ev, OFFER)).toBe("ignored");
+    expect(await handleStripeEvent(ev)).toBe("ignored");
     // 同じ決済（payment_intent）の、別の支払いのページの知らせでも開かない
     const other = paidEvent(s.surveyId, "cs_ref2", 300, {
       payment_intent: "pi_ref",
     });
-    expect(await handleStripeEvent(other, OFFER)).toBe("ignored");
+    expect(await handleStripeEvent(other)).toBe("ignored");
     expect((await getHost(s.hostKey))!.premium).toBe(false);
   });
 
@@ -836,7 +802,13 @@ describe("支払いの守り", () => {
       return session("cs_new");
     });
     expect(
-      await startCheckout(s.surveyId, "https://t.example", 300, paidPrev.f),
+      await startCheckout(
+        s.surveyId,
+        "https://t.example",
+        300,
+        "adult",
+        paidPrev.f,
+      ),
     ).toEqual({ processing: true });
     expect(
       paidPrev.calls.some((c) => c.url.endsWith("/v1/checkout/sessions")),
@@ -846,7 +818,13 @@ describe("支払いの守り", () => {
       throw new Error("down");
     });
     expect(
-      await startCheckout(s.surveyId, "https://t.example", 300, down.f),
+      await startCheckout(
+        s.surveyId,
+        "https://t.example",
+        300,
+        "adult",
+        down.f,
+      ),
     ).toBeNull();
     // もう閉じていた（期限切れ）・Stripe にない（鍵を替えた）ときは、新しいページを作る
     for (const answer of [
@@ -859,7 +837,13 @@ describe("支払いの守り", () => {
         return session("cs_prev");
       });
       expect(
-        await startCheckout(s.surveyId, "https://t.example", 300, gone.f),
+        await startCheckout(
+          s.surveyId,
+          "https://t.example",
+          300,
+          "adult",
+          gone.f,
+        ),
       ).toEqual({ url: "https://checkout.stripe.com/c/cs_prev" });
     }
   });
@@ -867,7 +851,7 @@ describe("支払いの守り", () => {
   it("特典を開いた診断は、結果が出たあとは人数をふやせない（結果と特典を 180 日のこす）", async () => {
     const s = await completed();
     expect((await getHost(s.hostKey))!.raiseMin).toBe(6);
-    await handleStripeEvent(paidEvent(s.surveyId, "cs_up", 300), OFFER);
+    await handleStripeEvent(paidEvent(s.surveyId, "cs_up", 300));
     const host = (await getHost(s.hostKey))!;
     expect(host.raiseMin).toBeNull();
     expect(await raiseTarget(s.hostKey, 6)).toBe("premium");
@@ -916,9 +900,9 @@ describe("支払いの守り", () => {
     const env = {
       STRIPE_SECRET_KEY: "sk_test_x",
       STRIPE_WEBHOOK_SECRET: "whsec_x",
-      SUPPORT_PRICE_YEN: "300",
     };
     const prev = { ...process.env };
+    openShop();
     Object.assign(process.env, env);
     const { f, calls } = fakeStripe(() => session("cs_late"));
     vi.stubGlobal("fetch", f);
@@ -933,12 +917,12 @@ describe("支払いの守り", () => {
               host: "takoshin.example",
               "content-type": "application/json",
             },
-            body: JSON.stringify({ amount: 300 }),
+            body: JSON.stringify({ age: "adult" }),
           }),
         );
       await db.query(
-        `update surveys set delete_at = now() + interval '6 days' where id = $1`,
-        [s.surveyId],
+        `update surveys set delete_at = $2::timestamptz + interval '6 days' where id = $1`,
+        [s.surveyId, new Date()],
       );
       const late = await open();
       expect(late.status).toBe(409);
@@ -947,8 +931,8 @@ describe("支払いの守り", () => {
       expect((await getHost(s.hostKey))!.daysLeft).toBe(6);
       // 前のページで払われていて、知らせを待っているときは processing
       await db.query(
-        `update surveys set delete_at = now() + interval '30 days', checkout_session_id = 'cs_wait' where id = $1`,
-        [s.surveyId],
+        `update surveys set delete_at = $2::timestamptz + interval '30 days', checkout_session_id = 'cs_wait' where id = $1`,
+        [s.surveyId, new Date()],
       );
       vi.stubGlobal(
         "fetch",
@@ -973,29 +957,10 @@ describe("支払いの守り", () => {
       expect(down.status).toBe(502);
       expect(await down.json()).toEqual({ status: "stripe_error" });
     } finally {
-      vi.unstubAllGlobals();
+      closeShop();
       for (const k of Object.keys(env)) delete process.env[k];
       Object.assign(process.env, prev);
     }
-  });
-
-  it("返金した・取り消された支払いは、応援してくれた人数と /admin の合計に数えない", async () => {
-    const values = Array.from(
-      { length: 20 },
-      (_, i) => `('cs_n${i}', null, 300, null)`,
-    ).join(",");
-    await db.query(
-      `insert into payments (session_id, survey_id, amount, refunded_at) values ${values},
-         ('cs_refunded', null, 1000, now())`,
-    );
-    expect(await supporterCount()).toBe(20);
-    await db.query(
-      `update payments set refunded_at = now() where session_id = 'cs_n0'`,
-    );
-    expect(await supporterCount()).toBeNull();
-    const sum = await summarizeSupport(null);
-    expect(sum.amounts).toEqual([{ amount: 300, count: 19 }]);
-    expect(sum.total).toBe(5700);
   });
 });
 

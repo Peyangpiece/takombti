@@ -102,6 +102,37 @@ create table if not exists support_records (
 create index if not exists support_records_day_idx on support_records (day);
 alter table surveys add column if not exists support_record_id text null;
 
+-- くわしい分析の売り場の記録（§4.11）。案内が画面に入った・中身を見た・閉じた・支払いのページを開いた・支払わずに戻った・
+-- 支払った日時と、読んだあとの感想。1 行が 1 つの診断。行の ID は診断の ID とは別の乱数。400 日で消す
+create table if not exists offer_records (
+  id          text primary key,
+  day         date not null,
+  n_band      text not null,
+  has_self    boolean not null,
+  viewed_at   timestamptz null,
+  detail_at   timestamptz null,
+  closed_at   timestamptz null,
+  checkout_at timestamptz null,
+  canceled_at timestamptz null,
+  paid_at     timestamptz null,
+  feedback    text null,
+  feedback_at timestamptz null
+);
+create index if not exists offer_records_day_idx on offer_records (day);
+alter table surveys add column if not exists offer_record_id text null;
+-- 自分と友達で見方の向きが分かれた質問があるか。はじめに 1 回だけ判定して残す（答え直しのたびに変えると、
+-- 変わり目から友達の答えをしぼり込めるため。§4.11）
+alter table surveys add column if not exists split_mark boolean null;
+-- 支払いの前に選んだ年齢の区分・その日時・表示した文の版。支払いが済んだら payments に写す
+alter table surveys add column if not exists checkout_age text null;
+alter table surveys add column if not exists checkout_agreed_at timestamptz null;
+alter table surveys add column if not exists checkout_terms text null;
+-- product：何を売った支払いか（null は 2027-01-12 より前の「特典つきの応援」）
+alter table payments add column if not exists product text null;
+alter table payments add column if not exists age_group text null;
+alter table payments add column if not exists agreed_at timestamptz null;
+alter table payments add column if not exists terms_version text null;
+
 -- 運営者のパスキー（指紋・顔認証）。公開鍵だけを持つ（指紋そのものは端末から出ない）
 create table if not exists admin_passkeys (
   id           text primary key,
@@ -316,6 +347,11 @@ alter table responses alter column created_at set default date_trunc('day', now(
     // 販売を止めた状態から始める（再開は /admin）。新しいデータベースでは、この行がまだないので止まらない
     version: 6,
     sql: `update schema_meta set sales_paused_at = coalesce(sales_paused_at, now()) where id = 1;`,
+  },
+  {
+    // 2026-12-25：くわしい分析の売り場（§4.11）。offer_records と surveys・payments の列を足した。直すデータはない
+    version: 7,
+    sql: ``,
   },
 ];
 

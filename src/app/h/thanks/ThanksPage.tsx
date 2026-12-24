@@ -1,12 +1,12 @@
 "use client";
 // Stripe の支払いのページから戻る先（仕様書 §4.11）。
 // 戻り先には管理用の鍵を入れていないので、支払いの前に端末に覚えた結果の画面へもどる。
-// 支払いの知らせ（Webhook）が届いて特典が開くまで、少し待つ
+// 支払いの知らせ（Webhook）が届いてくわしい分析が開くまで、少し待つ
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Header } from "@/components/Shell";
 import { Octopus } from "@/components/Octopus";
-import { RETURN_KEY } from "@/components/SupportCard";
+import { OPENED_KEY, RETURN_KEY, sendOfferEvent } from "@/components/OfferCard";
 import { hostApi } from "@/lib/client";
 
 type State = "waiting" | "canceled" | "late" | "lost";
@@ -32,8 +32,11 @@ export function ThanksPage() {
     // 状態は、端末に覚えた行き先と支払いの結果を読んでから決める
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setBack(url);
-    if (canceled) return setState("canceled");
     const hostKey = url ? new URL(url).hash.slice(1) : "";
+    if (canceled) {
+      if (hostKey) void sendOfferEvent(hostKey, "canceled");
+      return setState("canceled");
+    }
     if (!hostKey) return setState("lost");
     let tries = 0;
     let stop = false;
@@ -46,6 +49,7 @@ export function ThanksPage() {
       if (r?.data.premium) {
         try {
           window.sessionStorage.removeItem(RETURN_KEY);
+          window.sessionStorage.setItem(OPENED_KEY, "1");
         } catch {
           // 何もしない
         }
@@ -67,10 +71,10 @@ export function ThanksPage() {
       <Octopus code="ESFJ" size={120} />
       {state === "waiting" && (
         <>
-          {/* だれでもこのページを開けるので、支払いを確かめるまではお礼を言い切らない */}
+          {/* だれでもこのページを開けるので、支払いを確かめるまでは済んだと言い切らない */}
           <h1>支払いを確かめています</h1>
           <p>
-            確かめられたら、結果の画面へ移ります（特典が見られるようになります）。少しだけお待ちください…
+            確かめられたら、結果の画面へ移ります（くわしい分析が開きます）。少しだけお待ちください…
           </p>
         </>
       )}
@@ -84,7 +88,7 @@ export function ThanksPage() {
         <>
           <h1>確かめるのに時間がかかっています</h1>
           <p>
-            支払いが済んでいれば、少しあとで結果の画面に特典が出ます。しばらくしても出ないときは、お問い合わせからご連絡ください。
+            支払いが済んでいれば、少しあとで結果の画面にくわしい分析が出ます。しばらくしても出ないときは、お問い合わせからご連絡ください。
           </p>
         </>
       )}
@@ -92,7 +96,7 @@ export function ThanksPage() {
         <>
           <h1>結果の画面を開いてね</h1>
           <p>
-            支払いが済んでいれば、特典は応援した診断の結果の画面に出ます。トップの「つくった診断」か、保存した管理用リンクから結果の画面を開いてください。
+            支払いが済んでいれば、くわしい分析は、申し込んだ診断の結果の画面に出ます。トップの「つくった診断」か、保存した管理用リンクから結果の画面を開いてください。
           </p>
         </>
       )}

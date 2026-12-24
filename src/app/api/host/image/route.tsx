@@ -19,12 +19,11 @@ export async function GET(req: NextRequest) {
     return json({ error: "rate_limited" }, 429);
   const size =
     req.nextUrl.searchParams.get("size") === "wide" ? "wide" : "story";
-  // スペシャル版は、応援のお願いで「応援する」を押した診断・特典を開いた診断だけ（§4.11）
+  // スペシャル版（金の枠）は、だれでも無料で使える（§4.12）
   const special = req.nextUrl.searchParams.get("special") === "1";
-  if (special && !host.special) return json({ error: "not_special" }, 403);
-  // サポーターの印は、特典を開いた（支払った）診断のスペシャル版だけ。金額は入れない
+  // サポーターの印は、前に「特典つきの応援」を申し込んだ診断（合言葉がある）のスペシャル版だけ。金額は入れない
   const supporter = req.nextUrl.searchParams.get("supporter") === "1";
-  if (supporter && !(special && host.premium))
+  if (supporter && !(special && host.fortuneCode))
     return json({ error: "not_supporter" }, 403);
   // 自分で思うタイプは、自分で答えていて、4 文字が決まりきるときだけ入れられる
   const selfType = shareableSelfType(host.result.self);

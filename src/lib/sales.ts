@@ -1,6 +1,7 @@
 // くわしい分析（特典）の新しい販売を止めているか（仕様書 §4.11）。運営者が /admin で切りかえる。
 // 止めるのは新しい申し込みだけ。すでに買った人の特典と、開いてある支払いのページの支払いは、そのまま受け付ける
 import { getDb } from "./db";
+import { revisionInForce } from "./revision";
 import { premiumOffer, type PremiumOffer } from "./stripe";
 
 export async function isSalesPaused(): Promise<boolean> {
@@ -24,8 +25,13 @@ export async function setSalesPaused(
   );
 }
 
-// いま新しく売れるもの。設定がないとき・販売を止めているときは null
-export async function currentOffer(): Promise<PremiumOffer | null> {
+// いま新しく売れるもの。設定がないとき・販売を止めているときは null。
+// 規約の改定の効力日より前は、スイッチを入れても売らない（新しい商品の決まりが、まだ効いていないため）
+export async function currentOffer(
+  now = new Date(),
+): Promise<PremiumOffer | null> {
   const offer = premiumOffer();
-  return offer && !(await isSalesPaused()) ? offer : null;
+  return offer && revisionInForce(now) && !(await isSalesPaused())
+    ? offer
+    : null;
 }

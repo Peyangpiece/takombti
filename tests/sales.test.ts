@@ -12,6 +12,7 @@ import {
 import { renderToStaticMarkup } from "react-dom/server";
 import { NextRequest } from "next/server";
 import { createPgliteDb, migrate, setDbForTest, type Db } from "../src/lib/db";
+import { closeShop, openShop } from "./openShop";
 import { QUESTIONS } from "../src/data/questions";
 import {
   REVISION_AT,
@@ -23,12 +24,13 @@ import { handleStripeEvent } from "../src/lib/stripe";
 import {
   createSurvey,
   getHost,
-  giveGift,
+  saveSelf,
   submitResponse,
 } from "../src/lib/surveys";
 import Terms from "../src/app/terms/page";
 import Privacy from "../src/app/privacy/page";
 import Legal from "../src/app/legal/page";
+import { POST as offerRoute } from "../src/app/api/host/offer/route";
 import { POST as premium } from "../src/app/api/host/premium/route";
 import { GET, PATCH } from "../src/app/api/admin/sales/route";
 
@@ -44,17 +46,12 @@ beforeAll(async () => {
   }
 });
 beforeEach(async () => {
-  vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_x");
-  vi.stubEnv("STRIPE_WEBHOOK_SECRET", "whsec_x");
-  vi.stubEnv("SUPPORT_PRICE_YEN", "300");
-  vi.stubEnv("SUPPORT_TIERS_YEN", "");
+  openShop();
   await setSalesPaused(false);
   await db.exec("delete from payments; delete from surveys;");
 });
 afterEach(async () => {
-  vi.unstubAllEnvs();
-  vi.unstubAllGlobals();
-  vi.useRealTimers();
+  closeShop();
   await setSalesPaused(false);
 });
 afterAll(async () => {
@@ -78,14 +75,11 @@ describe("販売を止めるスイッチ", () => {
     const fetched = vi.fn();
     vi.stubGlobal("fetch", fetched);
     const s = await completed();
-    await giveGift(s.hostKey);
     expect((await getHost(s.hostKey))!.offer).not.toBeNull();
 
     await setSalesPaused(true);
     const host = (await getHost(s.hostKey))!;
     expect(host.offer).toBeNull();
-    // 前に贈った画像は使える
-    expect(host.special).toBe(true);
     const r = await premium(
       new NextRequest("https://takoshin.example/api/host/premium", {
         method: "POST",
@@ -118,7 +112,7 @@ describe("販売を止めるスイッチ", () => {
             payment_status: "paid",
             amount_total: 500,
             currency: "jpy",
-            metadata: { survey_id: s.surveyId },
+            metadata: { survey_id: s.surveyId, amount_yen: "500" },
           },
         },
       }),
@@ -144,6 +138,43 @@ describe("販売を止めるスイッチ", () => {
   });
 });
 
+describe("効力日より前", () => {
+  it("スイッチを入れていても、売らない・記録しない・判定を残さない", async () => {
+    vi.setSystemTime(new Date(REVISION_AT).getTime() - 1);
+    const s = await completed();
+    expect(await saveSelf(s.hostKey, Array(QUESTIONS.length).fill(1))).toBe(
+      "ok",
+    );
+    const host = (await getHost(s.hostKey))!;
+    expect([host.offer, host.splitMark, host.askFeedback]).toEqual([
+      null,
+      null,
+      false,
+    ]);
+    for (const event of ["viewed", "canceled"]) {
+      const r = await offerRoute(
+        new NextRequest("https://takoshin.example/api/host/offer", {
+          method: "POST",
+          headers: {
+            "x-host-key": s.hostKey,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ event }),
+        }),
+      );
+      expect(r.status).toBe(409);
+    }
+    const { rows } = await db.query<{ m: unknown; o: unknown }>(
+      `select split_mark as m, offer_record_id as o from surveys where id = $1`,
+      [s.surveyId],
+    );
+    expect(rows[0]).toEqual({ m: null, o: null });
+    const legal = renderToStaticMarkup(await Legal());
+    expect(legal).toContain("300 円・500 円・1,000 円");
+    expect(legal).toContain("受け付けを止めています");
+  });
+});
+
 describe("改定の予告と切りかえ", () => {
   it("日本時間の効力日の 0 時から切りかわり、日付の書き方と合っている", () => {
     const t = new Date(REVISION_AT).getTime();
@@ -163,7 +194,6 @@ describe("改定の予告と切りかえ", () => {
   });
 
   it("効力日までは予告と今の本文、効力日からは改定後の本文だけを出す", () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
     const at = (d: number) =>
       vi.setSystemTime(new Date(REVISION_AT).getTime() + d);
     at(-1);

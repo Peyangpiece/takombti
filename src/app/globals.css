@@ -1237,74 +1237,6 @@ details.card > div {
   }
 }
 
-/* 応援のお願いの「1 枚目・2 枚目」（横に並べ、指で送れる） */
-.card-pair {
-  display: flex;
-  gap: 12px;
-  overflow-x: auto;
-  scroll-snap-type: x mandatory;
-  padding-bottom: 4px;
-}
-
-.card-pair-item {
-  flex: 0 0 76%;
-  margin: 0;
-  scroll-snap-align: center;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.card-pair-image {
-  width: 100%;
-  aspect-ratio: 9 / 16;
-  object-fit: cover;
-  border-radius: 16px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-/* 2 枚目：ぼかしとモザイクをかけたタコ占い */
-.fortune-teaser {
-  position: relative;
-  overflow: hidden;
-  aspect-ratio: 9 / 16;
-  box-shadow: inset 0 0 0 3px #e9c46a;
-}
-
-.fortune-teaser-body {
-  filter: blur(5px);
-  transform: scale(0.85);
-  transform-origin: top center;
-  user-select: none;
-  pointer-events: none;
-}
-
-.fortune-teaser-mosaic {
-  position: absolute;
-  inset: 0;
-  background-image:
-    linear-gradient(45deg, rgba(255, 255, 255, 0.35) 25%, transparent 25%),
-    linear-gradient(-45deg, rgba(255, 255, 255, 0.35) 25%, transparent 25%),
-    linear-gradient(45deg, transparent 75%, rgba(255, 255, 255, 0.35) 75%),
-    linear-gradient(-45deg, transparent 75%, rgba(255, 255, 255, 0.35) 75%);
-  background-size: 14px 14px;
-  backdrop-filter: blur(3px);
-}
-
-.fortune-teaser-lock {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  position: absolute;
-  inset: auto 12px 16px 12px;
-  padding: 14px;
-  border-radius: 16px;
-  background: var(--surface);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
-}
-
 /* トップの見出し（スマホ：マスコットの下に見出し） */
 .hero {
   padding-top: 16px;
@@ -1448,108 +1380,6 @@ details.card > div {
   .result-side.tall {
     position: static;
   }
-
-  /* 応援のお願いの 1 枚目・2 枚目：横に送らず、2 枚を並べて見せる */
-  .card-pair {
-    overflow-x: visible;
-  }
-
-  .card-pair-item {
-    flex: 1 1 0;
-    min-width: 0;
-  }
-
-  /* 2 枚を並べて見せるので、横に送る案内はいらない */
-  .card-pair-hint {
-    display: none;
-  }
-}
-
-/* 応援の金額を選ぶ（§4.11）。真ん中を少しだけ大きく見せる（言葉で勧めない） */
-.amount-picker {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
-  grid-auto-flow: column;
-  align-items: end;
-  gap: 8px;
-  outline: none;
-}
-
-.amount-option {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  padding: 14px 6px 12px;
-  border: 2px solid var(--line);
-  border-radius: 16px;
-  background: var(--surface);
-  cursor: pointer;
-}
-
-/* 選んでいる金額を、枠に加えて少し大きく見せる（どれを選んでいるかが一目で分かるように） */
-.amount-option.selected {
-  border-color: var(--brand);
-  box-shadow: 0 0 0 2px var(--brand);
-  padding: 18px 6px 16px;
-}
-
-.amount-option.selected .amount-yen {
-  font-size: 26px;
-}
-
-.amount-yen {
-  font-size: 22px;
-  font-weight: 900;
-  line-height: 1.2;
-}
-
-.amount-yen small {
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.amount-name {
-  font-size: 12px;
-  color: var(--muted);
-  /* 「ちょっと応援」などを途中で折らない（幅 320px でも 1 行に収める） */
-  white-space: nowrap;
-}
-
-@media (max-width: 359px) {
-  .amount-option,
-  .amount-option.selected {
-    padding-inline: 2px;
-  }
-  .amount-name {
-    font-size: 11px;
-  }
-  .amount-yen {
-    font-size: 19px;
-  }
-  .amount-option.selected .amount-yen {
-    font-size: 22px;
-  }
-}
-
-/* これまでに応援してくれた人数（§4.11） */
-.supporters {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 4px 8px;
-  text-align: center;
-  color: var(--muted);
-}
-
-.supporters-faces {
-  display: inline-flex;
-}
-
-.supporters-faces > span + span {
-  margin-left: -8px;
 }
 
 /* くわしい分析の読み物（§4.11）。たこ診らしく、界隈の色（--gc）で見出し・カードに色をつける */
@@ -1982,8 +1812,7 @@ details.card > div {
 }
 
 /* 長押しで「“写真”に追加」「共有」のメニューを出す（ほかで止めていても、ここでは止めない） */
-.share-preview img,
-.card-pair-image {
+.share-preview img {
   -webkit-touch-callout: default;
   -webkit-user-select: auto;
   user-select: auto;
@@ -2215,7 +2044,7 @@ details.card > div {
   font-weight: 800;
 }
 
-/* 申し込みの前の条件のまとめ（特典つきの応援） */
+/* 申し込みの前の条件のまとめ（くわしい分析） */
 .purchase-terms {
   display: grid;
   grid-template-columns: auto 1fr;
@@ -3037,4 +2866,53 @@ details.card details.fine-print > p {
 
 .bottom-bar.with-note {
   padding-top: 12px;
+}
+
+/* くわしい分析の案内と、中身の説明（§4.11） */
+.offer-card .section-title:focus {
+  outline: none;
+}
+
+.offer-line {
+  text-decoration: underline;
+  text-align: left;
+}
+
+.offer-sample {
+  margin-inline: 0;
+  margin-bottom: 0;
+  padding: 12px;
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+  display: grid;
+  gap: 8px;
+}
+
+.offer-list {
+  margin-bottom: 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 6px;
+}
+
+.offer-age {
+  margin-inline: 0;
+  margin-bottom: 0;
+  padding: 0;
+  border: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.offer-age legend {
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+
+.offer-card .purchase-terms-title {
+  margin-top: 20px;
+}
+
+.offer-card .purchase-terms-title + * {
+  margin-top: 8px;
 }

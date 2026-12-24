@@ -11,6 +11,7 @@ import {
 } from "@/lib/http";
 import { cleanupVisits } from "@/lib/visits";
 import { cleanupAdminAuth } from "@/lib/passkeys";
+import { cleanupOffers } from "@/lib/offerStats";
 import { cleanupSupport } from "@/lib/supportStats";
 import { cleanupFunnel } from "@/lib/funnel";
 import { getDb, recordCleanupSuccess } from "@/lib/db";
@@ -47,6 +48,7 @@ export async function GET(req: NextRequest) {
     visits: () => cleanupVisits(),
     adminAuth: () => cleanupAdminAuth(),
     support: () => cleanupSupport(),
+    offers: () => cleanupOffers(),
     funnel: () => cleanupFunnel(),
     rateLimits: () => cleanupRateLimits(),
   };

@@ -1,12 +1,14 @@
-// 特典つきの応援で開く「くわしい分析」（仕様書 §4.11）。
-// タイプごとの読み物（章立て・目次つき）に、その人の結果から組み立てた読み解き（4 つの軸・友達の答え・ジョハリの窓）を足す。
-// 最後に、問いごとの答えの分かれ方（3 人以上が答えた問いだけ）。だれが何と答えたかは出さない
+"use client";
+// 購入で開く「くわしい分析」（仕様書 §4.11）。その人の友達の答えから作った部分を先に、タイプ共通の読み物は付録として後に置く：
+// 自分の見方と友達の見方（分かれた質問・ジョハリの窓）→ 4 つの軸の読み解き → 答えの集まり方 → 付録。だれが何と答えたかは出さない
+import { useEffect, useState } from "react";
 import type { DetailedAnalysis as Analysis, QuestionStat } from "@/lib/premium";
 import { AXES, POLE_LABEL, getType, type TypeCode } from "@/data/framework";
 import type { DeepReading } from "@/lib/deepAnalysis";
 import { DotPlot } from "./DotPlot";
 import { Octopus } from "./Octopus";
 import { scrollToId } from "@/lib/client";
+import { OPENED_KEY, sendOfferEvent } from "./OfferCard";
 import type { AxisResult, Spread } from "@/lib/scoring";
 
 function Bar({ s }: { s: QuestionStat }) {
@@ -66,6 +68,7 @@ function blindText(j: NonNullable<DeepReading["johari"]>): string {
 }
 
 export function DetailedAnalysis({
+  hostKey,
   code,
   n,
   axes,
@@ -73,7 +76,10 @@ export function DetailedAnalysis({
   analysis,
   reading,
   selfHref = null,
+  askFeedback = false,
+  canShare = true,
 }: {
+  hostKey: string;
   code: TypeCode;
   n: number;
   axes: AxisResult[];
@@ -83,29 +89,52 @@ export function DetailedAnalysis({
   reading: DeepReading;
   // 自己回答の画面へのリンク（自己回答ができる診断だけ。§4.4）
   selfHref?: string | null;
+  // 「読んでよかった？」を聞くか
+  askFeedback?: boolean;
+  canShare?: boolean;
 }) {
   const byNo = new Map(analysis.questions.map((q) => [q.no, q]));
   const pick = (nos: number[]) =>
     nos.map((no) => byNo.get(no)).filter((q): q is QuestionStat => Boolean(q));
-  const [intro, ...rest] = reading.chapters;
   const split = analysis.split;
+  const diverged = pick(analysis.diverged);
   const toc = [
-    intro,
-    { id: "yours", title: "あなたの結果から読み解く" },
-    ...rest,
-    { id: "data", title: "答えのくわしいデータ" },
+    { id: "diff", title: "自分の見方と、友達の見方" },
+    { id: "yours", title: "4 つの軸の読み解き" },
+    { id: "data", title: "友達の答えの集まり方" },
+    { id: "appendix", title: "付録：タイプに共通の読み物" },
   ];
+  // 支払いのあと、はじめて開いたときは「開きました」と知らせて、ちがいの先頭へ移る
+  const [opened, setOpened] = useState(false);
+  useEffect(() => {
+    try {
+      if (window.sessionStorage.getItem(OPENED_KEY) !== "1") return;
+      window.sessionStorage.removeItem(OPENED_KEY);
+    } catch {
+      return;
+    }
+    // 端末に覚えた印は、画面に出てからでないと読めない
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setOpened(true);
+    const t = setTimeout(() => scrollToId("sec-deep"), 100);
+    return () => clearTimeout(t);
+  }, []);
   const type = getType(code);
 
   return (
-    <section className="card stack deep-analysis">
+    <section id="sec-deep" className="card stack deep-analysis">
+      {opened && (
+        <p className="notice" role="status">
+          くわしい分析が開きました。ありがとうございます。
+        </p>
+      )}
       <h2 className="section-title">くわしい分析</h2>
       <div className="deep-lead">
         <Octopus code={code} size={64} />
         <p className="small">
-          {type.name}（{code}
-          ）タイプが周りからどう見られやすいかをまとめた読み物と、友達 {n}
-          人の答えから組み立てたあなただけの読み解きです。「あなたの結果から読み解く」と「答えのくわしいデータ」が、あなたの友達の答えから作った部分です。
+          友達 {n}
+          人の答えから組み立てた、あなただけの読み解きです。最後に、付録として
+          {type.name}（{code}）タイプに共通の読み物があります。
         </p>
       </div>
       <nav aria-label="くわしい分析の目次" className="deep-toc">
@@ -125,37 +154,25 @@ export function DetailedAnalysis({
         </ol>
       </nav>
 
-      {reading.caveat && <p className="muted small">{reading.caveat}</p>}
-
-      <Chapter no={1} id={intro.id} title={intro.title}>
-        <Paras text={intro.text ?? ""} />
-      </Chapter>
-
-      <Chapter no={2} id="yours" title="あなたの結果から読み解く">
-        <h4>4 つの軸の出方</h4>
-        <ul className="deep-list tinted">
-          {reading.axes.map((a) => (
-            <li key={a.label}>
-              <b>{a.label}</b>
-              <p>{a.text}</p>
-            </li>
-          ))}
-        </ul>
-        {/* 友達が 10 人以上のときだけ、1 人ずつの見え方を点で見せる */}
-        {analysis.dots && (
+      <Chapter no={1} id="diff" title="自分の見方と、友達の見方">
+        {reading.johari && (
           <>
-            <h4>友達 1 人ずつの見え方</h4>
-            <DotPlot dots={analysis.dots} axes={axes} spreads={spreads} n={n} />
-          </>
-        )}
-        {reading.view.length > 0 && (
-          <>
-            <h4>友達の答えから</h4>
-            <div className="deep-quote">
-              {reading.view.map((t) => (
-                <p key={t}>{t}</p>
-              ))}
-            </div>
+            <h4>見方が分かれた質問</h4>
+            <p className="small">
+              自分は「そう思う」で友達の過半数は「ちがう」、またはその逆だった質問です。
+            </p>
+            {diverged.length > 0 ? (
+              <>
+                <Legend />
+                <ul className="stack list-plain">
+                  {diverged.map((s) => (
+                    <Row key={s.no} s={s} />
+                  ))}
+                </ul>
+              </>
+            ) : (
+              <p>はっきり分かれた質問は、今回はありませんでした。</p>
+            )}
           </>
         )}
         <h4>ジョハリの窓で見ると</h4>
@@ -208,7 +225,7 @@ export function DetailedAnalysis({
         ) : (
           <div className="stack">
             <p className="muted small">
-              この診断には自分の答えがないため、ジョハリの窓では読み解けませんでした。
+              この診断には自分の答えがないため、自分と友達の見方をくらべられませんでした。
               {selfHref &&
                 "自分の答えは、結果が出たあとでも入れられます。答えると、ここでも読み解けます。"}
             </p>
@@ -221,95 +238,175 @@ export function DetailedAnalysis({
         )}
       </Chapter>
 
-      {rest.map((c, i) => (
-        <Chapter key={c.id} no={i + 3} id={c.id} title={c.title}>
-          {c.items ? (
-            <ul
-              className={`deep-list ${c.id === "weaknesses" ? "care" : "good"}`}
-            >
-              {c.items.map((it) => (
-                <li key={it.title}>
-                  <b>{it.title}</b>
-                  <p>{it.text}</p>
-                </li>
+      <Chapter no={2} id="yours" title="4 つの軸の読み解き">
+        <h4>4 つの軸の出方</h4>
+        <ul className="deep-list tinted">
+          {reading.axes.map((a) => (
+            <li key={a.label}>
+              <b>{a.label}</b>
+              <p>{a.text}</p>
+            </li>
+          ))}
+        </ul>
+        {/* 友達が 10 人以上のときだけ、1 人ずつの見え方を点で見せる */}
+        {analysis.dots && (
+          <>
+            <h4>友達 1 人ずつの見え方</h4>
+            <DotPlot dots={analysis.dots} axes={axes} spreads={spreads} n={n} />
+          </>
+        )}
+        {reading.view.length > 0 && (
+          <>
+            <h4>友達の答えから</h4>
+            <div className="deep-quote">
+              {reading.view.map((t) => (
+                <p key={t}>{t}</p>
+              ))}
+            </div>
+          </>
+        )}
+      </Chapter>
+
+      <Chapter no={3} id="data" title="友達の答えの集まり方">
+        <p className="muted small">
+          1 人ずつの答えは、ここでも表示しません（3
+          人以上が答えた質問だけ出します。人数をふやして出し直したときは、1〜2
+          人しか増えていない質問は出しません）。
+        </p>
+        <Legend />
+        <h3 className="small">みんなの意見がそろった質問</h3>
+        <ul className="stack" style={{ listStyle: "none", padding: 0 }}>
+          {pick(analysis.agreed).map((s) => (
+            <Row key={s.no} s={s} />
+          ))}
+        </ul>
+        {split.length > 0 && (
+          <>
+            <h3 className="small">意見が分かれた質問</h3>
+            <ul className="stack" style={{ listStyle: "none", padding: 0 }}>
+              {pick(split).map((s) => (
+                <Row key={s.no} s={s} />
               ))}
             </ul>
-          ) : (
-            <Paras text={c.text ?? ""} />
-          )}
-          {c.id === "career" && (
-            <p className="muted small">
-              分野や仕事の例は、遊びとして楽しむためのものです。向き不向きや進路を決めるものではありません。
-            </p>
-          )}
-          {c.id === "stress" && (
-            <p className="muted small">
-              つらい気持ちが続くときは、ひとりで抱えこまず、身近な大人や信頼できる人、相談窓口に話してみてください。
-            </p>
-          )}
-        </Chapter>
-      ))}
+          </>
+        )}
+        <details>
+          <summary>すべての質問（{analysis.questions.length} 問）</summary>
+          <div className="stack">
+            {AXES.map((a) => {
+              const list = analysis.questions.filter((q) => q.axis === a.axis);
+              if (list.length === 0) return null;
+              return (
+                <div key={a.axis} className="stack" style={{ marginTop: 12 }}>
+                  <b className="small">{axisLabel(a.axis)}</b>
+                  <ul
+                    className="stack"
+                    style={{ listStyle: "none", padding: 0 }}
+                  >
+                    {list.map((s) => (
+                      <Row key={s.no} s={s} />
+                    ))}
+                  </ul>
+                </div>
+              );
+            })}
+          </div>
+        </details>
+      </Chapter>
 
-      <details id="deep-data">
-        <summary>答えのくわしいデータ</summary>
-        <div className="stack" style={{ marginTop: 12 }}>
-          <p className="muted small">
-            1 人ずつの答えは、ここでも表示しません（3
-            人以上が答えた質問だけ出します。人数をふやして出し直したときは、1〜2
-            人しか増えていない質問は出しません）。
-          </p>
-          <Legend />
-          <h3 className="small">みんなの意見がそろった質問</h3>
-          <ul className="stack" style={{ listStyle: "none", padding: 0 }}>
-            {pick(analysis.agreed).map((s) => (
-              <Row key={s.no} s={s} />
-            ))}
-          </ul>
-          {split.length > 0 && (
-            <>
-              <h3 className="small">意見が分かれた質問</h3>
-              <ul className="stack" style={{ listStyle: "none", padding: 0 }}>
-                {pick(split).map((s) => (
-                  <Row key={s.no} s={s} />
+      {askFeedback && <FeedbackCard hostKey={hostKey} canShare={canShare} />}
+
+      <section id="deep-appendix" className="stack">
+        <h3 className="deep-title">付録：{type.name}タイプに共通の読み物</h3>
+        <p className="muted small">
+          タイプごとに決まった読み物です。友達がこう答えたわけではありません。
+        </p>
+        {reading.caveat && <p className="muted small">{reading.caveat}</p>}
+        {reading.chapters.map((c) => (
+          <Chapter key={c.id} id={c.id} title={c.title}>
+            {c.items ? (
+              <ul
+                className={`deep-list ${c.id === "weaknesses" ? "care" : "good"}`}
+              >
+                {c.items.map((it) => (
+                  <li key={it.title}>
+                    <b>{it.title}</b>
+                    <p>{it.text}</p>
+                  </li>
                 ))}
               </ul>
-            </>
-          )}
-          {analysis.gaps.length > 0 && (
-            <>
-              <h3 className="small">
-                自分の答えと、周りの見方が大きくちがった質問
-              </h3>
-              <ul className="stack" style={{ listStyle: "none", padding: 0 }}>
-                {pick(analysis.gaps).map((s) => (
-                  <Row key={s.no} s={s} />
-                ))}
-              </ul>
-            </>
-          )}
-          <h3 className="small">
-            すべての質問（{analysis.questions.length} 問）
-          </h3>
-          {AXES.map((a) => {
-            const list = analysis.questions.filter((q) => q.axis === a.axis);
-            if (list.length === 0) return null;
-            return (
-              <div key={a.axis} className="stack" style={{ marginTop: 12 }}>
-                <b className="small">{axisLabel(a.axis)}</b>
-                <ul className="stack" style={{ listStyle: "none", padding: 0 }}>
-                  {list.map((s) => (
-                    <Row key={s.no} s={s} />
-                  ))}
-                </ul>
-              </div>
-            );
-          })}
-        </div>
-      </details>
+            ) : (
+              <Paras text={c.text ?? ""} />
+            )}
+            {c.id === "career" && (
+              <p className="muted small">
+                分野や仕事の例は、遊びとして楽しむためのものです。向き不向きや進路を決めるものではありません。
+              </p>
+            )}
+            {c.id === "stress" && (
+              <p className="muted small">
+                つらい気持ちが続くときは、ひとりで抱えこまず、身近な大人や信頼できる人、相談窓口に話してみてください。
+              </p>
+            )}
+          </Chapter>
+        ))}
+      </section>
       <p className="muted small">
         この読み物は、友達の答えから見えた傾向をもとに、周りからの見え方をまとめた娯楽のためのもので、あなたの能力や価値を決めるものではありません。
       </p>
     </section>
+  );
+}
+
+// 読んだあとに 1 問だけ聞く。答えたら、友達へのシェアにつなぐ（§4.11）
+function FeedbackCard({
+  hostKey,
+  canShare,
+}: {
+  hostKey: string;
+  canShare: boolean;
+}) {
+  const [done, setDone] = useState(false);
+  if (done)
+    return (
+      <div className="stack-tight" role="status">
+        <p>答えてくれてありがとう。</p>
+        {canShare && (
+          <button
+            type="button"
+            className="btn secondary"
+            onClick={() => scrollToId("share")}
+          >
+            結果をシェアして「あなたも友達に聞いてみて」と伝える
+          </button>
+        )}
+      </div>
+    );
+  return (
+    <div className="stack-tight" role="group" aria-label="読んでよかった？">
+      <b>読んでよかった？</b>
+      <div className="btn-row">
+        {(
+          [
+            ["good", "よかった"],
+            ["ok", "ふつう"],
+            ["bad", "いまいち"],
+          ] as const
+        ).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            className="btn secondary small"
+            onClick={() => {
+              setDone(true);
+              void sendOfferEvent(hostKey, "feedback", value);
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -351,7 +448,7 @@ function Chapter({
   title,
   children,
 }: {
-  no: number;
+  no?: number;
   id: string;
   title: string;
   children: React.ReactNode;
@@ -359,7 +456,9 @@ function Chapter({
   return (
     <section id={`deep-${id}`} className="deep-chapter stack">
       <h3 className="deep-title">
-        <span className="deep-no">{String(no).padStart(2, "0")}</span>
+        {no !== undefined && (
+          <span className="deep-no">{String(no).padStart(2, "0")}</span>
+        )}
         {title}
       </h3>
       {children}
