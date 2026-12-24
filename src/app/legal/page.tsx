@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Header } from "@/components/Shell";
 import { SELLER, sellerReady } from "@/data/seller";
 import { premiumOffer } from "@/lib/stripe";
+import { isSalesPaused } from "@/lib/sales";
 import { MIN_PREMIUM_DAYS } from "@/lib/premiumTerms";
 
 export const metadata: Metadata = { title: "特定商取引法に基づく表記" };
@@ -23,8 +24,9 @@ function LegalTable({ rows }: { rows: [string, string][] }) {
 }
 
 // 特定商取引法に基づく表記（特典つきの応援。仕様書 §4.11）
-export default function Legal() {
+export default async function Legal() {
   const offer = premiumOffer();
+  const paused = offer !== null && (await isSalesPaused());
   const hidden = "請求があれば遅滞なく開示します";
   const rows: [string, string][] = [
     ["販売事業者", SELLER.name],
@@ -73,7 +75,14 @@ export default function Legal() {
       <Header />
       <h1>特定商取引法に基づく表記</h1>
       {sellerReady() ? (
-        <LegalTable rows={rows} />
+        <>
+          {paused && (
+            <p className="notice">
+              いま、新しい申し込みの受け付けを止めています。下の表は、これまでに申し込んだ方への表記です。申し込んだ方の特典は、期限までこれまでどおり見られます。
+            </p>
+          )}
+          <LegalTable rows={rows} />
+        </>
       ) : (
         <>
           <p className="notice">現在、有料の特典は提供していません。</p>

@@ -19,7 +19,8 @@ import { RELATIONS } from "../data/framework";
 import { QUESTION_VERSION } from "../data/questions";
 import { analyze, type DetailedAnalysis } from "./premium";
 import { deepReading, type DeepReading } from "./deepAnalysis";
-import { closeCheckout, premiumOffer, type PremiumOffer } from "./stripe";
+import { closeCheckout, type PremiumOffer } from "./stripe";
+import { currentOffer } from "./sales";
 import { recordSupport, supporterCount } from "./supportStats";
 import {
   markFirst,
@@ -502,6 +503,7 @@ export async function getHost(
     premium && result
       ? analyze(answers, selfAnswers, row.question_version, shownCounts(row))
       : null;
+  const offer = result && !row.suspended_at ? await currentOffer() : null;
   return {
     surveyId: row.id,
     groupId: row.group_id ?? null,
@@ -548,8 +550,8 @@ export async function getHost(
           )
         : null,
     fortuneCode: premium ? (row.fortune_code ?? null) : null,
-    offer: row.suspended_at ? null : premiumOffer(),
-    supporters: premiumOffer() && !premium ? await supporterCount() : null,
+    offer,
+    supporters: offer && !premium ? await supporterCount() : null,
   };
 }
 

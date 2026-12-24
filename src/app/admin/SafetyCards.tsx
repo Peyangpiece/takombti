@@ -146,13 +146,30 @@ export function AlertsCard({ api }: { api: Api }) {
   );
 }
 
-export function CreationCard({ api }: { api: Api }) {
+// 止める・再開するを切りかえる欄（作成・販売で使う）
+function PauseCard({
+  api,
+  path,
+  confirmText,
+  title,
+  note,
+  stopLabel,
+  resumeLabel,
+}: {
+  api: Api;
+  path: "/creation" | "/sales";
+  confirmText: string;
+  title: string;
+  note: string;
+  stopLabel: string;
+  resumeLabel: string;
+}) {
   const [paused, setPaused] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     let alive = true;
-    void api<{ paused?: boolean }>("/creation")
+    void api<{ paused?: boolean }>(path)
       .then((r) => {
         if (alive && r.status === 200) setPaused(r.data.paused === true);
       })
@@ -160,20 +177,14 @@ export function CreationCard({ api }: { api: Api }) {
     return () => {
       alive = false;
     };
-  }, [api]);
+  }, [api, path]);
 
   if (paused === null) return null;
 
   async function toggle() {
-    if (
-      !paused &&
-      !window.confirm(
-        "新しい診断の作成を止めます。すでにある診断への回答と結果は、そのまま使えます。よろしいですか？",
-      )
-    )
-      return;
+    if (!paused && !window.confirm(confirmText)) return;
     setBusy(true);
-    const r = await api<{ paused?: boolean }>("/creation", {
+    const r = await api<{ paused?: boolean }>(path, {
       method: "PATCH",
       body: JSON.stringify({ paused: !paused }),
     }).catch(() => null);
@@ -184,18 +195,47 @@ export function CreationCard({ api }: { api: Api }) {
 
   return (
     <section className="card stack">
-      <b>新しい診断の作成：{paused ? "止めています" : "受付中"}</b>
-      <p className="muted small">
-        大量に作られているときなどに使います。すでにある診断への回答と結果は止まりません。
-      </p>
+      <b>
+        {title}：{paused ? "止めています" : "受付中"}
+      </b>
+      <p className="muted small">{note}</p>
       <button
         type="button"
         className={paused ? "btn" : "btn danger"}
         disabled={busy}
         onClick={() => void toggle()}
       >
-        {paused ? "作成を再開する" : "新しい作成を止める"}
+        {paused ? resumeLabel : stopLabel}
       </button>
     </section>
+  );
+}
+
+export function CreationCard({ api }: { api: Api }) {
+  return (
+    <PauseCard
+      api={api}
+      path="/creation"
+      title="新しい診断の作成"
+      note="大量に作られているときなどに使います。すでにある診断への回答と結果は止まりません。"
+      confirmText="新しい診断の作成を止めます。すでにある診断への回答と結果は、そのまま使えます。よろしいですか？"
+      stopLabel="新しい作成を止める"
+      resumeLabel="作成を再開する"
+    />
+  );
+}
+
+// 特典の新しい販売（§4.11）
+export function SalesCard({ api }: { api: Api }) {
+  return (
+    <PauseCard
+      api={api}
+      path="/sales"
+      title="特典の新しい販売"
+      note="止めているあいだ、結果の画面に応援のお願いと支払いのボタンを出しません。すでに買った人の特典は、期限まで見られます。"
+      confirmText="特典の新しい販売を止めます。すでに買った人の特典は、そのまま見られます。よろしいですか？"
+      stopLabel="新しい販売を止める"
+      resumeLabel="販売を再開する"
+    />
   );
 }

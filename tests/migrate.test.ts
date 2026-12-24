@@ -274,4 +274,29 @@ describe("migrate", () => {
       await db.close();
     }
   });
+
+  it("版 6：動いているデータベースでは販売を止めて始め、新しいデータベースでは止めない", async () => {
+    const paused = async (db: Db) =>
+      (
+        await db.query<{ p: boolean }>(
+          `select sales_paused_at is not null as p from schema_meta where id = 1`,
+        )
+      ).rows[0].p;
+    const db = await createPgliteDb();
+    try {
+      await migrate(db);
+      expect(await paused(db)).toBe(false);
+      await db.exec(`alter table schema_meta drop column sales_paused_at`);
+      await db.exec(`update schema_meta set version = 5 where id = 1`);
+      await migrate(db);
+      expect(await version(db)).toBe(SCHEMA_VERSION);
+      expect(await paused(db)).toBe(true);
+      // 再開したあとは、もう一度流しても止まらない
+      await db.exec(`update schema_meta set sales_paused_at = null`);
+      await migrate(db);
+      expect(await paused(db)).toBe(false);
+    } finally {
+      await db.close();
+    }
+  });
 });
