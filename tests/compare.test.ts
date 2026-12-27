@@ -102,9 +102,19 @@ describe("結果の 4 軸メーター（§7.3）", () => {
   );
   it("選ばれた極の側の端から割合のぶんだけ塗り、つまみをその先に置く", () => {
     // 外向 72%：左端から 72%。柔軟（右の極）80%：右端から 80%
-    expect(html).toContain('style="left:0%;width:72%"');
-    expect(html).toContain('class="knob" style="left:72%"');
-    expect(html).toContain('style="left:20%;width:80%"');
+    // （塗りは帯と同じ幅の板。左の極は 72 − 100 = −28% ずらすと左端から 72%、右の極は 20% ずらすと右端から 80%）
+    const fills = [
+      ...html.matchAll(
+        /class="fill" style="[^"]*transform:translateX\((-?[\d.]+)%\)"/g,
+      ),
+    ].map((m) => Number(m[1]));
+    const knobs = [
+      ...html.matchAll(
+        /class="knob-run" style="transform:translateX\(([\d.]+)%\)"/g,
+      ),
+    ].map((m) => Number(m[1]));
+    expect(fills).toEqual([-28, 48, 20]);
+    expect(knobs).toEqual([72, 48, 50, 20]);
   });
   it("ど真ん中の軸は、どちらの極も勝ち色にせず、塗らず、真ん中に「どちらとも（50%）」", () => {
     expect(html).toContain("どちらとも（50%）");
@@ -205,7 +215,11 @@ describe("公開カードどうしを読む", () => {
     expect(html).toContain("たろう と はな、並べてみると");
     expect(html.match(/class="cmp-close /g)).toHaveLength(4);
     // どの帯も、真ん中から寄っている側へ塗る（つまみだけだと反対の側に見えるため）
-    const knobs = [...html.matchAll(/class="knob" style="left:([\d.]+)%"/g)];
+    const knobs = [
+      ...html.matchAll(
+        /class="knob-run" style="transform:translateX\(([\d.]+)%\)"/g,
+      ),
+    ];
     expect(knobs).toHaveLength(8);
     const fills = html.match(/class="fill"/g) ?? [];
     expect(fills.length).toBe(

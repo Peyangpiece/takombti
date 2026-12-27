@@ -1,11 +1,12 @@
 "use client";
 // 診断を作る（仕様書 §4.3）。入力は呼び名と人数の 2 つだけ。
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { Dialog } from "@/components/Dialog";
 import { Header } from "@/components/Shell";
 import { Octopus } from "@/components/Octopus";
-import { saveSurvey, useDialogFocus } from "@/lib/client";
+import { saveSurvey } from "@/lib/client";
 import { captureOrigin, currentOrigin, isTester, track } from "@/lib/track";
 import { isEntry } from "@/data/funnel";
 import { charLength, NICKNAME_MAX } from "@/lib/text";
@@ -39,9 +40,7 @@ export function NewForm() {
   const [nickname, setNickname] = useState("");
   const [count, setCount] = useState(DEFAULT_COUNT);
   const [confirm, setConfirm] = useState(false);
-  const dialogRef = useDialogFocus<HTMLDivElement>(confirm, () =>
-    setConfirm(false),
-  );
+  const close = useCallback(() => setConfirm(false), []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const hold = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -257,41 +256,24 @@ export function NewForm() {
         </div>
       </form>
 
-      {confirm && (
-        <div
-          className="dialog-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="confirm-title"
-          ref={dialogRef}
+      <Dialog open={confirm} onClose={close} labelledBy="confirm-title">
+        <h2 id="confirm-title">この内容でつくる？</h2>
+        <p>
+          <b>{trimmed}</b>について <b>{count} 人</b>に答えてもらいます。
+        </p>
+        <p className="notice">人数は、あとからふやせます（へらせません）。</p>
+        <button type="button" className="btn" onClick={create} disabled={busy}>
+          {busy ? "つくっています…" : "つくる"}
+        </button>
+        <button
+          type="button"
+          className="btn ghost"
+          onClick={() => setConfirm(false)}
+          disabled={busy}
         >
-          <div className="dialog stack">
-            <h2 id="confirm-title">この内容でつくる？</h2>
-            <p>
-              <b>{trimmed}</b>について <b>{count} 人</b>に答えてもらいます。
-            </p>
-            <p className="notice">
-              人数は、あとからふやせます（へらせません）。
-            </p>
-            <button
-              type="button"
-              className="btn"
-              onClick={create}
-              disabled={busy}
-            >
-              {busy ? "つくっています…" : "つくる"}
-            </button>
-            <button
-              type="button"
-              className="btn ghost"
-              onClick={() => setConfirm(false)}
-              disabled={busy}
-            >
-              もどる
-            </button>
-          </div>
-        </div>
-      )}
+          もどる
+        </button>
+      </Dialog>
     </main>
   );
 }

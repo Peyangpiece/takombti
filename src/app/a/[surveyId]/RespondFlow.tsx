@@ -11,6 +11,7 @@ import {
   hasFollowAnswers,
   type Draft,
 } from "@/components/AnswerFlow";
+import { Confetti } from "@/components/Confetti";
 import { Octopus } from "@/components/Octopus";
 import { ResultNotifyCard } from "@/components/NotifyCard";
 import { DoneTellHost } from "@/components/DoneTellHost";
@@ -277,7 +278,11 @@ export function RespondFlow({ surveyId }: { surveyId: string }) {
   if (step.kind === "intro") {
     const resumed = saved.answers.some((a) => a !== null);
     return (
-      <main className="page stack center" style={{ paddingTop: 24 }}>
+      <main
+        key="intro"
+        className="page stack center enter"
+        style={{ paddingTop: 24 }}
+      >
         <Octopus code="ENFP" size={120} className="bob" />
         <h1>
           <span style={{ color: "var(--brand)" }}>{name}</span>のこと、
@@ -347,7 +352,7 @@ export function RespondFlow({ surveyId }: { surveyId: string }) {
 
   if (step.kind === "questions") {
     return (
-      <main className="page">
+      <main key="questions" className="page">
         <AnswerFlow
           name={name}
           scene={sceneOf(relation)}
@@ -374,7 +379,7 @@ export function RespondFlow({ surveyId }: { surveyId: string }) {
       setStep({ kind: "questions" });
     };
     return (
-      <main className="page stack">
+      <main key="relation" className="page stack enter">
         <div className="q-top">
           <button
             type="button"
@@ -435,7 +440,11 @@ export function RespondFlow({ surveyId }: { surveyId: string }) {
       setStep({ kind: "questions" });
     };
     return (
-      <main className="page stack center" style={{ paddingTop: 48 }}>
+      <main
+        key="confirm"
+        className="page stack center enter"
+        style={{ paddingTop: 48 }}
+      >
         <Octopus code="ISFJ" size={120} />
         <h1>これで全部です</h1>
         {final && <p>{answeredSummary(final)}</p>}
@@ -527,8 +536,15 @@ export function RespondFlow({ surveyId }: { surveyId: string }) {
   }
 
   return (
-    <main className="page stack center" style={{ paddingTop: 16 }}>
-      <Octopus code="ESFP" size={96} className="confetti" />
+    <main
+      key="done"
+      className="page stack center enter"
+      style={{ paddingTop: 16 }}
+    >
+      <div className="party">
+        <Confetti />
+        <Octopus code="ESFP" size={96} className="party-tako" />
+      </div>
       <h1>ありがとう！</h1>
       {step.remaining === 0 ? (
         <p style={{ fontWeight: 800, color: "var(--brand)" }}>

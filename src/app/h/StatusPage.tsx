@@ -7,6 +7,7 @@ import { DeleteSurvey } from "@/components/DeleteSurvey";
 import { NotifyCard } from "@/components/NotifyCard";
 import { RemindShare } from "@/components/InviteShare";
 import { SelfPrompt } from "@/components/SelfPrompt";
+import { Confetti } from "@/components/Confetti";
 import { Octopus } from "@/components/Octopus";
 import { SuspendedHost } from "@/components/Suspended";
 import { useHost } from "@/components/useHost";
@@ -54,8 +55,11 @@ export function StatusPage() {
     return (
       <main className="page stack center">
         <Header />
-        <div style={{ paddingTop: 32 }} className="stack">
-          <Octopus code="ENFP" size={150} className="confetti" />
+        <div style={{ paddingTop: 32 }} className="stack enter">
+          <div className="party">
+            <Confetti />
+            <Octopus code="ENFP" size={150} className="party-tako" />
+          </div>
           <h1>そろった！</h1>
           <p>
             {view.targetCount} 人全員が答えてくれました。
@@ -114,6 +118,7 @@ export function StatusPage() {
               key={i}
               size={view.targetCount > 12 ? 32 : 44}
               className={i < view.responseCount ? "on" : undefined}
+              style={{ ["--i" as string]: i }}
             />
           ))}
         </div>

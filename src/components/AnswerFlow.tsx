@@ -181,6 +181,8 @@ export function AnswerFlow({
   );
   const [pop, setPop] = useState<number | null>(null);
   const [cheer, setCheer] = useState<string | null>(null);
+  // 直前に戻ったか（問の文を、進むと右から・戻ると左から出す）
+  const [backward, setBackward] = useState(false);
   // 判定できない軸の「わからない」の問へ戻っているとき、戻った時点で足りなかった問の数（§3.4・§4.9）
   const [fixTotal, setFixTotal] = useState<number | null>(null);
   // 基本の問のあと、深掘りの問の前にはさむ画面を出しているか（§4.8）
@@ -243,6 +245,7 @@ export function AnswerFlow({
       timer.current = setTimeout(() => {
         timer.current = null;
         setPop(null);
+        setBackward(false);
         const nextIndex = pos + 1;
         if (fixTotal !== null || nextIndex >= nextPlan.length) {
           onChange(next, pos);
@@ -270,6 +273,7 @@ export function AnswerFlow({
       timer.current = null;
       setPop(null);
     }
+    setBackward(true);
     // 戻ったら、判定できない軸の案内はやめる（最後まで進めば、もう一度案内する）
     setFixTotal(null);
     if (gate) {
@@ -280,6 +284,7 @@ export function AnswerFlow({
   }, [pos, gate, onBack]);
 
   const forward = useCallback(() => {
+    setBackward(false);
     if (gate) return setGate(false);
     if (answers[q.no - 1] === null) return;
     if (pos + 1 >= plan.length || fixTotal !== null) finish(answers);
@@ -336,7 +341,7 @@ export function AnswerFlow({
           <div className="q-count">基本の質問は終わり</div>
           <span />
         </div>
-        <div className="q-body stack center deep-gate">
+        <div className="q-body stack center deep-gate enter">
           <Octopus code="INTP" size={96} className="bob" />
           <h1 ref={heading} tabIndex={-1}>
             もう少しだけ、
@@ -372,6 +377,7 @@ export function AnswerFlow({
           done: Math.max(0, fixTotal - missingAnswers(finalize(answers, more))),
         };
   const progress = progressOf(pos, plan.length, fix);
+  const percent = (progress.value / progress.max) * 100;
   const hint = fix ? null : remainingHint(plan.length, answeredCount);
 
   return (
@@ -397,15 +403,12 @@ export function AnswerFlow({
               aria-valuenow={progress.value}
               aria-label="進み具合"
             >
-              <div
-                style={{ width: `${(progress.value / progress.max) * 100}%` }}
-              />
+              <div style={{ transform: `translateX(${percent - 100}%)` }} />
             </div>
             <div className="progress-tako" aria-hidden="true">
-              <Octopus
-                size={26}
-                style={{ left: `${(progress.value / progress.max) * 100}%` }}
-              />
+              <div style={{ transform: `translateX(${percent}%)` }}>
+                <Octopus size={26} />
+              </div>
             </div>
           </div>
         </div>
@@ -442,7 +445,7 @@ export function AnswerFlow({
           key={q.no}
           ref={heading}
           tabIndex={-1}
-          className="q-text q-anim"
+          className={`q-text q-anim${backward ? " back" : ""}`}
           id={`q-${q.no}`}
         >
           <span>

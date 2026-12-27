@@ -9,6 +9,7 @@ import {
   useShareOrigin,
   withFrom,
 } from "../lib/client";
+import { CopyLabel } from "./CopyLabel";
 import { LineShare } from "./LineShare";
 import { track } from "../lib/track";
 import { ANSWER_TIME_LABEL } from "../data/questions";
@@ -97,7 +98,7 @@ export function RemindShare({
           }
         }}
       >
-        {copied ? "コピーした！" : "文とリンクをコピー"}
+        <CopyLabel copied={copied}>文とリンクをコピー</CopyLabel>
       </button>
       {shareHref && (
         <a
@@ -180,14 +181,14 @@ export function InviteShare({
           className="btn secondary tight"
           onClick={() => void copy("text")}
         >
-          {copied === "text" ? "コピーした！" : "文とリンクをコピー"}
+          <CopyLabel copied={copied === "text"}>文とリンクをコピー</CopyLabel>
         </button>
         <button
           type="button"
           className="btn secondary tight"
           onClick={() => void copy("link")}
         >
-          {copied === "link" ? "コピーした！" : "リンクだけコピー"}
+          <CopyLabel copied={copied === "link"}>リンクだけコピー</CopyLabel>
         </button>
       </div>
       {canShare && (
@@ -244,7 +245,7 @@ export function KeepHostLink({ hostKey }: { hostKey: string }) {
             setTimeout(() => setCopied(false), 2000);
           }}
         >
-          {copied ? "コピーした！" : "管理用リンクをコピー"}
+          <CopyLabel copied={copied}>管理用リンクをコピー</CopyLabel>
         </button>
       </div>
     </div>

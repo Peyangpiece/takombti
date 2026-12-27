@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { Disclaimer, Header } from "@/components/Shell";
+import { LeanBar } from "@/components/LeanBar";
 import { Octopus } from "@/components/Octopus";
 import { AXES, GROUPS, POLE_LABEL, getType, groupOf } from "@/data/framework";
 import {
@@ -11,8 +12,6 @@ import {
   MATCH_LABEL,
   axisCloseness,
   comparePath,
-  leanFill,
-  leanPosition,
   matchBetween,
   pointLabel,
 } from "@/lib/compare";
@@ -141,25 +140,10 @@ export default async function Page({ params }: Props) {
                       {v.nickname}：{pointLabel(p)}
                     </p>
                     {/* 結果のメーターと同じく、選ばれた極の側の端から割合のぶんだけ塗る（§4.15・§7.3） */}
-                    <div
-                      className="bar"
-                      role="img"
-                      aria-label={`${v.nickname}は ${pointLabel(p)}`}
-                    >
-                      {!p.tie && (
-                        <div
-                          className="fill"
-                          style={{
-                            left: `${leanFill(p).left}%`,
-                            width: `${leanFill(p).width}%`,
-                          }}
-                        />
-                      )}
-                      <div
-                        className="knob"
-                        style={{ left: `${leanPosition(p)}%` }}
-                      />
-                    </div>
+                    <LeanBar
+                      point={p}
+                      label={`${v.nickname}は ${pointLabel(p)}`}
+                    />
                   </div>
                 ))}
                 <p className={`cmp-close ${r.kind}`}>

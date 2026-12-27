@@ -7,6 +7,8 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { CopyLabel } from "@/components/CopyLabel";
+import { Dialog } from "@/components/Dialog";
 import { Header } from "@/components/Shell";
 import { LineShare } from "@/components/LineShare";
 import { Octopus } from "@/components/Octopus";
@@ -17,7 +19,6 @@ import {
   saveSurvey,
   savedGroups,
   useClientValue,
-  useDialogFocus,
   useOrigin,
   useShareOrigin,
   useStoredRaw,
@@ -400,7 +401,6 @@ function JoiningView({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const close = useCallback(() => setConfirm(false), []);
-  const dialogRef = useDialogFocus<HTMLDivElement>(confirm, close);
   const left = view.size - view.joined;
 
   async function start() {
@@ -480,7 +480,7 @@ function JoiningView({
             }
           }}
         >
-          {copied ? "コピーした！" : "文とリンクをコピー"}
+          <CopyLabel copied={copied}>文とリンクをコピー</CopyLabel>
         </button>
       </section>
 
@@ -516,39 +516,29 @@ function JoiningView({
 
       <KeepGroupLink groupId={groupId} hostKey={hostKey} />
 
-      {confirm && (
-        <div
-          className="dialog-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="start-title"
-          ref={dialogRef}
+      <Dialog open={confirm} onClose={close} labelledBy="start-title">
+        <h2 id="start-title">{view.joined} 人で始める？</h2>
+        <p>
+          1 人につき、ほかの {view.joined - 1}{" "}
+          人が答えます。始めたあとは、だれも参加できません。
+        </p>
+        <button
+          type="button"
+          className="btn"
+          disabled={busy}
+          onClick={() => void start()}
         >
-          <div className="dialog stack">
-            <h2 id="start-title">{view.joined} 人で始める？</h2>
-            <p>
-              1 人につき、ほかの {view.joined - 1}{" "}
-              人が答えます。始めたあとは、だれも参加できません。
-            </p>
-            <button
-              type="button"
-              className="btn"
-              disabled={busy}
-              onClick={() => void start()}
-            >
-              {busy ? "始めています…" : "始める"}
-            </button>
-            <button
-              type="button"
-              className="btn ghost"
-              disabled={busy}
-              onClick={close}
-            >
-              もどる
-            </button>
-          </div>
-        </div>
-      )}
+          {busy ? "始めています…" : "始める"}
+        </button>
+        <button
+          type="button"
+          className="btn ghost"
+          disabled={busy}
+          onClick={close}
+        >
+          もどる
+        </button>
+      </Dialog>
     </main>
   );
 }
@@ -691,7 +681,7 @@ function KeepGroupLink({
           setTimeout(() => setCopied(false), 2000);
         }}
       >
-        {copied ? "コピーした！" : "自分用のリンクをコピー"}
+        <CopyLabel copied={copied}>自分用のリンクをコピー</CopyLabel>
       </button>
     </div>
   );
