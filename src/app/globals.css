@@ -3436,7 +3436,8 @@ a.cmp-person:active {
 
 @keyframes lift {
   from {
-    transform: translateY(22px) scale(0.985);
+    /* 縮小（scale）は使わない：長いカード（くわしい分析）では、上の端が 100px 以上ずれる */
+    transform: translateY(22px);
   }
 }
 
