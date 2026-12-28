@@ -1,6 +1,7 @@
 "use client";
 // 結果の画面に出す、タコ占いの合言葉（特典つきの応援のお礼。仕様書 §4.11）。この診断のホストだけが見られる
 import { useState } from "react";
+import { CopyLabel } from "./CopyLabel";
 import { copyText } from "@/lib/client";
 
 export function FortuneCode({ code }: { code: string }) {
@@ -29,7 +30,7 @@ export function FortuneCode({ code }: { code: string }) {
             setTimeout(() => setCopied(false), 2000);
           }}
         >
-          {copied ? "コピーした！" : "コピー"}
+          <CopyLabel copied={copied}>コピー</CopyLabel>
         </button>
       </div>
       <p className="muted small">

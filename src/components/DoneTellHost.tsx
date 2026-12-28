@@ -4,6 +4,7 @@
 // リンクは、作った人の端末でだけ結果につながる（管理用の鍵は入っていないので、ほかの人が開いてもトップが出るだけ）
 import { useState } from "react";
 import { copyText, useShareOrigin } from "@/lib/client";
+import { CopyLabel } from "./CopyLabel";
 import { LineShare } from "./LineShare";
 
 export function doneMessage(nickname: string): string {
@@ -40,7 +41,7 @@ export function DoneTellHost({
           setTimeout(() => setCopied(false), 2000);
         }}
       >
-        {copied ? "コピーした！" : "文とリンクをコピー"}
+        <CopyLabel copied={copied}>文とリンクをコピー</CopyLabel>
       </button>
     </section>
   );

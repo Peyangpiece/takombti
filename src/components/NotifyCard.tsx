@@ -4,6 +4,7 @@
 // iPhone・iPad は、ホーム画面に追加したアプリの中でだけ通知を受け取れる（iOS 16.4 以降）。
 // ホーム画面のアプリは Safari と保存場所が分かれているので、管理用リンクを持って行ってもらう
 import { useEffect, useState } from "react";
+import { CopyLabel } from "./CopyLabel";
 import {
   copyText,
   hostApi,
@@ -135,7 +136,7 @@ export function NotifyCard({ hostKey }: { hostKey: string }) {
                 setTimeout(() => setCopied(false), 2000);
               }}
             >
-              {copied ? "コピーした！" : "管理用リンクをコピー"}
+              <CopyLabel copied={copied}>管理用リンクをコピー</CopyLabel>
             </button>
           </div>
         </details>

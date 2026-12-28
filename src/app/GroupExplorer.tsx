@@ -40,21 +40,12 @@ export function GroupExplorer() {
         ))}
       </div>
       {open && (
-        <div
-          className="card"
-          style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}
-        >
+        // key：別の界隈に切りかえたときも、中身がもう一度あらわれるように
+        <div key={open} className="card group-types enter">
           {TYPE_CODES.filter((c) => groupOf(c) === open).map((c) => (
-            <Link
-              key={c}
-              href={typePath(c)}
-              className="center"
-              style={{ color: "inherit", textDecoration: "none" }}
-            >
+            <Link key={c} href={typePath(c)} className="group-type center">
               <Octopus code={c} size={64} />
-              <div style={{ fontWeight: 900, letterSpacing: "0.08em" }}>
-                {c}
-              </div>
+              <b>{c}</b>
               <div className="small" style={{ fontWeight: 700 }}>
                 {getType(c).name}
               </div>

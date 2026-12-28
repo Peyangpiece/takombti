@@ -1,11 +1,12 @@
 "use client";
 // 人数をふやす（仕様書 §5.4）。同じ招待リンクのまま、前の回答を引き継いで受付を続ける。
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { useRouter } from "next/navigation";
+import { Dialog } from "@/components/Dialog";
 import { Header, LoadError, Loading, MissingHost } from "@/components/Shell";
 import { useHost } from "@/components/useHost";
-import { hostApi, useDialogFocus } from "@/lib/client";
+import { hostApi } from "@/lib/client";
 
 const MAX = 30;
 
@@ -14,9 +15,7 @@ export function MorePage() {
   const { state, reload } = useHost();
   const [picked, setPicked] = useState<number | null>(null);
   const [confirm, setConfirm] = useState(false);
-  const dialogRef = useDialogFocus<HTMLDivElement>(confirm, () =>
-    setConfirm(false),
-  );
+  const close = useCallback(() => setConfirm(false), []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   if (state.kind === "loading") return <Loading />;
@@ -148,45 +147,30 @@ export function MorePage() {
         </a>
       </div>
 
-      {confirm && (
-        <div
-          className="dialog-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="raise-title"
-          ref={dialogRef}
+      <Dialog open={confirm} onClose={close} labelledBy="raise-title">
+        <h2 id="raise-title">{count} 人にふやす？</h2>
+        <p>
+          同じ招待リンクで、あと <b>{more} 人</b>に答えてもらいます。
+        </p>
+        {done && (
+          <p className="notice">
+            いまの結果は見られなくなり、{count}{" "}
+            人そろったときに新しい結果が出ます。公開リンクを作っていた場合は、公開も取り消されます。
+          </p>
+        )}
+        <p className="muted small">ふやしたあとで、人数はへらせません。</p>
+        <button type="button" className="btn" onClick={raise} disabled={busy}>
+          {busy ? "ふやしています…" : "ふやす"}
+        </button>
+        <button
+          type="button"
+          className="btn ghost"
+          onClick={() => setConfirm(false)}
+          disabled={busy}
         >
-          <div className="dialog stack">
-            <h2 id="raise-title">{count} 人にふやす？</h2>
-            <p>
-              同じ招待リンクで、あと <b>{more} 人</b>に答えてもらいます。
-            </p>
-            {done && (
-              <p className="notice">
-                いまの結果は見られなくなり、{count}{" "}
-                人そろったときに新しい結果が出ます。公開リンクを作っていた場合は、公開も取り消されます。
-              </p>
-            )}
-            <p className="muted small">ふやしたあとで、人数はへらせません。</p>
-            <button
-              type="button"
-              className="btn"
-              onClick={raise}
-              disabled={busy}
-            >
-              {busy ? "ふやしています…" : "ふやす"}
-            </button>
-            <button
-              type="button"
-              className="btn ghost"
-              onClick={() => setConfirm(false)}
-              disabled={busy}
-            >
-              もどる
-            </button>
-          </div>
-        </div>
-      )}
+          もどる
+        </button>
+      </Dialog>
     </main>
   );
 }

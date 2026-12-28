@@ -2,9 +2,9 @@ import Link from "next/link";
 import { Disclaimer, Header } from "@/components/Shell";
 import { Octopus } from "@/components/Octopus";
 import { VisitCounter } from "@/components/VisitCounter";
-import { TYPE_CODES } from "@/data/framework";
 import { GroupExplorer } from "./GroupExplorer";
 import { MyGroups, MySurveys } from "./MySurveys";
+import { Parade } from "./Parade";
 import { OpenHostLink } from "./OpenHostLink";
 import { SampleResult } from "./SampleResult";
 
@@ -23,22 +23,9 @@ const STEPS: [string, string, string][] = [
   ],
 ];
 
-// タコの行進（16 タイプが横に流れる。かざりなので読み上げない）。同じ並びを 2 回置いて切れ目なくつなぐ
-function Parade() {
-  return (
-    <div className="parade" aria-hidden="true">
-      <div className="parade-track">
-        {[...TYPE_CODES, ...TYPE_CODES].map((code, i) => (
-          <Octopus key={i} code={code} size={56} />
-        ))}
-      </div>
-    </div>
-  );
-}
-
 export default function Home() {
   return (
-    <main className="page wide stack">
+    <main className="page wide stack home">
       <VisitCounter page="top" />
       <Header
         right={
@@ -90,14 +77,14 @@ export default function Home() {
               <b>{title}</b>
               <p className="muted small">{body}</p>
             </div>
-            <Octopus code={tako} size={52} />
+            <Octopus code={tako} size={52} className="step-tako" />
           </div>
         ))}
       </section>
 
       <SampleResult />
 
-      <section className="stack">
+      <section className="stack home-types">
         <h2>4 つの界隈・16 タイプ</h2>
         <GroupExplorer />
       </section>

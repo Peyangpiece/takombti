@@ -15,7 +15,15 @@
   --g2: #ff5fa2;
   --g3: #1fb57a;
   --g4: #ff8a1f;
-  --shadow: 0 6px 24px rgba(31, 31, 43, 0.08);
+  /* 近い影と遠い影を重ねて、紙が少し浮いたように見せる */
+  --shadow:
+    0 1px 2px rgba(31, 31, 43, 0.05), 0 4px 10px rgba(31, 31, 43, 0.03),
+    0 12px 28px rgba(31, 31, 43, 0.06);
+  /* 動きの決まり（§10.3）。出入りは out、画面の中の移動は in-out、色の変化は ease */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.645, 0.045, 0.355, 1);
+  /* 少しだけ行きすぎて戻る（お祝いとタコだけに使う） */
+  --ease-spring: cubic-bezier(0.34, 1.45, 0.64, 1);
   --radius: 20px;
   color-scheme: light;
 }
@@ -58,6 +66,8 @@ body {
   font-size: 16px;
   line-height: 1.7;
   -webkit-text-size-adjust: 100%;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -166,13 +176,6 @@ p {
   font-size: 17px;
   text-decoration: none;
   cursor: pointer;
-  transition:
-    transform 0.08s ease,
-    opacity 0.2s;
-}
-
-.btn:active {
-  transform: scale(0.97);
 }
 
 .btn:disabled {
@@ -246,11 +249,15 @@ p {
   color: var(--text);
   font: inherit;
   font-size: 18px;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
 }
 
 .input:focus {
   outline: none;
   border-color: var(--brand);
+  box-shadow: 0 0 0 4px var(--brand-soft);
 }
 
 :focus-visible {
@@ -340,7 +347,7 @@ p {
   height: 100%;
   background: var(--brand);
   border-radius: 999px;
-  transition: width 0.3s ease;
+  transition: transform 0.3s var(--ease-in-out);
 }
 
 .q-count {
@@ -373,13 +380,18 @@ p {
 }
 
 .q-anim {
-  animation: q-in 0.25s ease;
+  animation: q-in 0.22s var(--ease-out);
+}
+
+/* 「←」で戻ったときは、反対の左から */
+.q-anim.back {
+  --q-from: -14px;
 }
 
 @keyframes q-in {
   from {
     opacity: 0;
-    transform: translateX(16px);
+    transform: translateX(var(--q-from, 14px));
   }
   to {
     opacity: 1;
@@ -745,17 +757,37 @@ h1[tabindex="-1"]:focus {
   align-self: center;
 }
 
-.meter .bar .fill {
+/* 塗りは帯と同じ幅の板を横にずらして見せる（幅を動かさず transform で動かすため） */
+.meter .bar .fill-clip {
   position: absolute;
-  top: 0;
-  bottom: 0;
+  inset: 0;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.meter .bar .fill {
+  height: 100%;
   border-radius: 999px;
   background: var(--gc);
+}
+
+/* 板をずらしたぶんが、画面の横のはみ出しにならないように（つまみの半分のぶんは見せる） */
+.meter {
+  margin-inline: -18px;
+  padding-inline: 18px;
+  overflow-x: clip;
+}
+
+.meter .bar .knob-run {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
 }
 
 .meter .bar .knob {
   position: absolute;
   top: 50%;
+  left: 0;
   width: 20px;
   height: 20px;
   border-radius: 50%;
@@ -842,13 +874,22 @@ details.card summary::-webkit-details-marker {
   display: none;
 }
 
+/* 開くと上を向く山形。文字（＋／－）ではなく線で描き、開閉につれて回す */
 details.card summary::after {
-  content: "＋";
-  color: var(--muted);
+  content: "";
+  flex: 0 0 auto;
+  width: 10px;
+  height: 10px;
+  margin: -5px 5px 0 14px;
+  border-right: 2.5px solid var(--muted);
+  border-bottom: 2.5px solid var(--muted);
+  border-radius: 1px;
+  transform: rotate(45deg);
+  transition: transform 0.22s var(--ease-out);
 }
 
 details.card[open] summary::after {
-  content: "－";
+  transform: translateY(5px) rotate(225deg);
 }
 
 details.card > div {
@@ -941,60 +982,121 @@ details.card > div {
   text-align: center;
 }
 
+.reveal.leaving {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.24s ease;
+}
+
+.reveal > * {
+  position: relative;
+}
+
+.reveal-tako {
+  display: grid;
+  place-items: center;
+  height: 156px;
+}
+
+.reveal-tako > span:last-child {
+  animation: tako-in 0.5s var(--ease-spring) backwards;
+}
+
+.reveal-lead {
+  animation: rise 0.3s var(--ease-out) backwards;
+}
+
+.reveal-name {
+  min-height: 1.4em;
+  font-size: 34px;
+  font-weight: 900;
+  line-height: 1.4;
+}
+
+.reveal-name > span {
+  display: inline-block;
+  animation: rise 0.4s var(--ease-out) 0.08s backwards;
+}
+
 .reveal .slots {
   display: flex;
   gap: 8px;
 }
 
 .reveal .slot {
-  width: 56px;
-  height: 72px;
-  border-radius: 14px;
+  width: 60px;
+  height: 76px;
+  border-radius: 16px;
   background: rgba(255, 255, 255, 0.1);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 40px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+  font-size: 42px;
   font-weight: 900;
+  line-height: 76px;
 }
 
-.reveal .slot.spin {
-  animation: spin 0.12s linear infinite;
+/* 回っているあいだ：2 文字の帯が縦に流れる */
+.reveal .reel {
+  display: block;
+  opacity: 0.45;
+  filter: blur(1.5px);
+  animation: reel 0.32s linear infinite;
 }
 
-@keyframes spin {
-  0% {
-    transform: translateY(-6px);
+.reveal .reel > span {
+  display: block;
+  height: 76px;
+}
+
+@keyframes reel {
+  to {
+    transform: translateY(-50%);
+  }
+}
+
+/* 決まった文字：はんこを押したように、大きいところから収まる */
+.reveal .slot.set {
+  overflow: visible;
+  background: #fff;
+  color: #14141c;
+  animation: stamp 0.28s var(--ease-out);
+}
+
+@keyframes stamp {
+  from {
+    transform: scale(1.22);
     opacity: 0.4;
   }
-  100% {
-    transform: translateY(6px);
-    opacity: 1;
-  }
+}
+
+.reveal .slot b {
+  display: block;
+  font-weight: 900;
 }
 
 .reveal .burst {
   position: absolute;
   inset: 0;
   background: radial-gradient(circle at center, var(--gc) 0%, transparent 70%);
-  animation: burst 0.8s ease forwards;
+  animation: burst 0.7s var(--ease-out) both;
   pointer-events: none;
 }
 
 @keyframes burst {
   from {
-    transform: scale(0.2);
+    transform: scale(0.4);
     opacity: 0;
   }
   to {
     transform: scale(1.6);
-    opacity: 0.9;
+    opacity: 0.85;
   }
 }
 
 .reveal .skip {
   position: absolute;
-  top: 16px;
+  z-index: 1;
+  top: calc(16px + env(safe-area-inset-top));
   right: 16px;
   min-height: 44px;
   padding: 0 16px;
@@ -1003,16 +1105,6 @@ details.card > div {
   background: rgba(255, 255, 255, 0.15);
   color: #fff;
   cursor: pointer;
-}
-
-.confetti {
-  animation: float 3s ease-in-out infinite;
-}
-
-@keyframes float {
-  50% {
-    transform: translateY(-8px);
-  }
 }
 
 .groups {
@@ -1327,7 +1419,7 @@ details.card > div {
     display: grid;
     grid-template-columns: repeat(2, auto);
     justify-content: center;
-    gap: 8px 24px;
+    gap: 4px 28px;
   }
 
   .hero-mascots > span {
@@ -1335,9 +1427,10 @@ details.card > div {
     height: 136px !important;
   }
 
-  .hero-mascots svg {
-    width: 100%;
-    height: 100%;
+  .hero-mascots svg,
+  .hero-mascots img {
+    width: 100% !important;
+    height: 100% !important;
   }
 
   .steps {
@@ -1923,7 +2016,8 @@ details.card > div {
 
 /* 招待の文の見本（§4.5） */
 .invite-preview {
-  margin: 0;
+  margin-inline: 0;
+  margin-bottom: 0;
   padding: 12px 14px;
   border-radius: 14px;
   background: var(--bg);
@@ -2153,10 +2247,10 @@ details.card > div {
   --brand-deep: #9e2238;
   --line-deep: #d3d3e0;
   /* 背景の泡の色（界隈の 4 色をごくうすく） */
-  --bubble-1: rgba(255, 95, 162, 0.1);
-  --bubble-2: rgba(76, 111, 255, 0.08);
-  --bubble-3: rgba(31, 181, 122, 0.08);
-  --bubble-4: rgba(255, 138, 31, 0.09);
+  --bubble-1: rgba(255, 95, 162, 0.2);
+  --bubble-2: rgba(76, 111, 255, 0.16);
+  --bubble-3: rgba(31, 181, 122, 0.16);
+  --bubble-4: rgba(255, 138, 31, 0.16);
   --wash: rgba(253, 232, 235, 0.9);
 }
 
@@ -2164,15 +2258,15 @@ details.card > div {
   :root {
     --brand-deep: #b8404f;
     --line-deep: #40404f;
-    --bubble-1: rgba(255, 95, 162, 0.07);
-    --bubble-2: rgba(76, 111, 255, 0.08);
-    --bubble-3: rgba(31, 181, 122, 0.06);
-    --bubble-4: rgba(255, 138, 31, 0.06);
+    --bubble-1: rgba(255, 95, 162, 0.14);
+    --bubble-2: rgba(76, 111, 255, 0.16);
+    --bubble-3: rgba(31, 181, 122, 0.12);
+    --bubble-4: rgba(255, 138, 31, 0.11);
     --wash: rgba(58, 29, 35, 0.55);
   }
 }
 
-/* 背景：上からあわい色がにじみ、大きな泡がいくつか浮かぶ。スクロールしても動かない
+/* 背景：上からあわい色がにじみ、大きな光の泡がいくつかにじむ（ふちはぼかす）。スクロールしても動かない
    （background-attachment: fixed は iPhone で重いので、固定した 1 枚を後ろに敷く） */
 body::before {
   content: "";
@@ -2181,23 +2275,11 @@ body::before {
   z-index: -1;
   pointer-events: none;
   background:
-    radial-gradient(circle at 8% 12%, var(--bubble-1) 0 90px, transparent 91px),
-    radial-gradient(
-      circle at 94% 20%,
-      var(--bubble-2) 0 70px,
-      transparent 71px
-    ),
-    radial-gradient(
-      circle at 84% 58%,
-      var(--bubble-4) 0 110px,
-      transparent 111px
-    ),
-    radial-gradient(circle at 4% 78%, var(--bubble-3) 0 80px, transparent 81px),
-    radial-gradient(
-      circle at 60% 96%,
-      var(--bubble-1) 0 60px,
-      transparent 61px
-    ),
+    radial-gradient(circle at 6% 10%, var(--bubble-1), transparent 190px),
+    radial-gradient(circle at 96% 20%, var(--bubble-2), transparent 170px),
+    radial-gradient(circle at 88% 58%, var(--bubble-4), transparent 220px),
+    radial-gradient(circle at 2% 78%, var(--bubble-3), transparent 190px),
+    radial-gradient(circle at 60% 98%, var(--bubble-1), transparent 160px),
     linear-gradient(to bottom, var(--wash), transparent 420px);
 }
 
@@ -2273,8 +2355,21 @@ body::before {
   }
 }
 
+/* 5 秒より長く動きつづけるものには止める手段がいる（WCAG 2.2.2）ので、2 回ふわふわしたら止まる。
+   止めるボタンのあるトップと、読み込み中だけは動きつづける */
 .bob {
-  animation: bob 3.2s ease-in-out infinite;
+  animation: bob 2.4s ease-in-out 2;
+}
+
+.hero .bob,
+.tako-loading .bob {
+  animation-duration: 3.2s;
+  animation-iteration-count: infinite;
+}
+
+[data-still] .bob,
+[data-still] .parade-track {
+  animation-play-state: paused;
 }
 
 .bob:nth-child(2n) {
@@ -2439,7 +2534,6 @@ body::before {
 
 .progress-wrap .progress {
   height: 10px;
-  overflow: visible;
 }
 
 .progress-tako {
@@ -2451,11 +2545,17 @@ body::before {
   pointer-events: none;
 }
 
-.progress-tako > span {
+/* 帯と同じ幅の板を横にずらす。帯の塗りと同じ長さ・同じ動き方で、先をはなれない */
+.progress-tako > div {
+  height: 100%;
+  transition: transform 0.3s var(--ease-in-out);
+}
+
+.progress-tako > div > span {
   position: absolute;
   bottom: 0;
+  left: 0;
   transform: translateX(-50%);
-  transition: left 0.3s ease;
 }
 
 .q-cheer {
@@ -2543,7 +2643,7 @@ body::before {
   display: flex;
   gap: 8px;
   overflow-x: auto;
-  margin: 0 -16px;
+  margin-inline: -16px;
   padding: 2px 16px 6px;
   scrollbar-width: none;
 }
@@ -2823,15 +2923,21 @@ details.card summary > .with-tako {
 
 @media (prefers-reduced-motion: reduce) {
   .bob,
-  .parade-track {
+  .parade-track,
+  .party-tako {
     animation: none;
+  }
+
+  .parade-toggle,
+  .confetti-burst {
+    display: none;
   }
 
   .parade {
     overflow-x: auto;
   }
 
-  .progress-tako > span {
+  .progress-tako > div {
     transition: none;
   }
 }
@@ -2852,16 +2958,34 @@ details.card details.fine-print > p {
   margin-top: 4px;
 }
 
-/* 下に固定する欄：泡の背景の上で四角い帯に見えないよう、地の色を少し透かしてぼかす */
+/* 下に固定する欄：地の色を少し透かしてぼかし、上の端は少しずつ消す（四角い帯に見えないように） */
 .bottom-bar,
 .bottom-bar.with-note {
-  background: color-mix(in srgb, var(--bg) 82%, transparent);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
+  background: none;
   margin-left: -16px;
   margin-right: -16px;
   padding-left: 16px;
   padding-right: 16px;
+}
+
+.bottom-bar::before {
+  content: "";
+  position: absolute;
+  inset: -14px 0 -18px;
+  z-index: -1;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  --fade: linear-gradient(
+    to bottom,
+    transparent,
+    #000 22px,
+    #000 calc(100% - 18px),
+    transparent
+  );
+  -webkit-mask-image: var(--fade);
+  mask-image: var(--fade);
 }
 
 .bottom-bar.with-note {
@@ -2915,4 +3039,520 @@ details.card details.fine-print > p {
 
 .offer-card .purchase-terms-title + * {
   margin-top: 8px;
+}
+
+/* ───────────────────────────────────────────────────────────────
+   動きと手ざわり（仕様書 §10.3。1.65）
+   - 動かすのは transform と opacity だけ（たたむカードの高さは別。開いたときの 1 回だけなので）
+   - 何度も押すもの（丸・＋−）は、押した感じだけ。待たせる動きは付けない
+   - 「動きを減らす」設定では、上のまとめの決まりと、このブロックの no-preference で止まる
+   ─────────────────────────────────────────────────────────────── */
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+@keyframes tako-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.8);
+  }
+}
+
+/* 画面の段階が変わったとき、上から順に少しずつあらわれる。
+   押すボタンの欄（.bottom-bar）は待たせないよう、すぐに出す */
+.enter > *:not(.bottom-bar) {
+  animation: rise 0.36s var(--ease-out) backwards;
+}
+
+.enter > *:nth-child(2) {
+  animation-delay: 50ms;
+}
+
+.enter > *:nth-child(3) {
+  animation-delay: 100ms;
+}
+
+.enter > *:nth-child(4) {
+  animation-delay: 150ms;
+}
+
+.enter > *:nth-child(n + 5) {
+  animation-delay: 200ms;
+}
+
+/* ページの移動：前の画面からすっと入れかわる（対応していないブラウザでは、いつもどおり切りかわる） */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.18s;
+}
+
+/* 押した感じ。ボタン（.btn）は沈むので、ここはそれ以外 */
+.choice,
+.icon-btn,
+.stepper button,
+.jump-nav button,
+.group-tile,
+.group-type,
+.type-links a,
+.match > a,
+.cmp-person,
+.parade-toggle {
+  transition:
+    transform 0.14s var(--ease-out),
+    background-color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.choice:active,
+.group-tile:active,
+.group-type:active,
+.type-links a:active,
+.match > a:active,
+a.cmp-person:active {
+  transform: scale(0.98);
+}
+
+.icon-btn:active:not(:disabled),
+.stepper button:active:not(:disabled),
+.jump-nav button:active {
+  transform: scale(0.93);
+}
+
+/* 7 つの丸：触れているあいだ少しへこみ、選ぶとふくらむ */
+.dot:active input:not(:checked) + span {
+  transform: scale(0.9);
+}
+
+.btn:disabled {
+  cursor: default;
+}
+
+/* マウスの端末だけ、重ねたときの見た目を付ける（指の端末では、触れたあとに残ってしまうため） */
+@media (hover: hover) and (pointer: fine) {
+  .btn:hover:not(:disabled):not(.ghost):not(.secondary):not(.danger) {
+    filter: brightness(1.06);
+  }
+
+  .btn.secondary:hover:not(:disabled),
+  .choice:hover {
+    background: color-mix(in srgb, var(--brand) 4%, var(--surface));
+  }
+
+  .btn.ghost:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--text) 5%, transparent);
+  }
+
+  .btn.danger:hover:not(:disabled) {
+    background: color-mix(in srgb, currentColor 7%, transparent);
+  }
+
+  .choice:hover {
+    border-color: color-mix(in srgb, var(--brand) 45%, var(--line));
+  }
+
+  .icon-btn:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--text) 6%, transparent);
+  }
+
+  .dot:hover input:not(:checked) + span {
+    background: color-mix(in srgb, var(--c) 18%, transparent);
+  }
+
+  .type-links a:hover,
+  .group-type:hover,
+  .match > a:hover {
+    background: color-mix(in srgb, var(--brand) 7%, var(--bg));
+  }
+
+  .group-tile:hover .tile-tako {
+    transform: translateY(-4px) rotate(-6deg);
+  }
+
+  .jump-nav button:hover:not(.main) {
+    background: color-mix(in srgb, var(--text) 4%, var(--surface));
+  }
+}
+
+.group-tile .tile-tako {
+  transition: transform 0.25s var(--ease-spring);
+}
+
+/* 小さいボタン（見出しの横など）：高さ 44px にそろえ、見出しの行をふくらませない */
+.btn.small {
+  min-height: 44px;
+  padding-block: 8px;
+  font-size: 15px;
+}
+
+/* 文字だけのボタンと小さな開閉も、指で押せる高さ（44px）をとる。見た目と間は変えない */
+.link-btn,
+.fine-print summary {
+  position: relative;
+}
+
+.link-btn::before,
+.fine-print summary::before {
+  content: "";
+  position: absolute;
+  inset: 50% -4px auto;
+  height: 44px;
+  transform: translateY(-50%);
+}
+
+/* もくじは行が並ぶので、となりと重ならないよう行の高さで取る */
+.deep-toc .link-btn {
+  min-height: 32px;
+}
+
+.deep-toc .link-btn::before {
+  content: none;
+}
+
+.logo {
+  min-height: 44px;
+}
+
+/* 確かめの小窓：後ろが暗くなるのと同じ長さで、下から上がる。閉じるときは短く */
+.dialog-backdrop {
+  /* .stack の中に置いても、並びの余白で上がすかないように */
+  margin: 0;
+  overscroll-behavior: contain;
+  padding-bottom: calc(16px + env(safe-area-inset-bottom));
+  animation: fade 0.22s var(--ease-out);
+}
+
+.dialog {
+  box-shadow: var(--shadow);
+  animation: sheet-in 0.22s var(--ease-out);
+}
+
+.dialog-backdrop.leaving {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.16s var(--ease-out);
+}
+
+.dialog-backdrop.leaving .dialog {
+  transform: translateY(8px);
+  transition: transform 0.16s var(--ease-out);
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes sheet-in {
+  from {
+    transform: translateY(28px);
+  }
+}
+
+/* パソコンでは、下の端ではなく真ん中に出す */
+@media (min-width: 960px) {
+  .dialog-backdrop {
+    align-items: center;
+  }
+}
+
+/* たたむカード：高さと濃さをなめらかに（::details-content に対応したブラウザだけ） */
+@media (prefers-reduced-motion: no-preference) {
+  details.card {
+    interpolate-size: allow-keywords;
+  }
+
+  details.card::details-content {
+    height: 0;
+    opacity: 0;
+    overflow: clip;
+    overflow-clip-margin: 8px;
+    transition:
+      height 0.24s var(--ease-out),
+      opacity 0.2s ease,
+      content-visibility 0.24s allow-discrete;
+  }
+
+  details.card[open]::details-content {
+    height: auto;
+    opacity: 1;
+  }
+}
+
+/* 「コピー」→「✓ コピーした！」。2 つを同じマスに重ね、大きさを変えずに入れかえる */
+.swap {
+  display: inline-grid;
+  place-items: center;
+}
+
+.swap > span {
+  grid-area: 1 / 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition:
+    opacity 0.16s ease,
+    transform 0.2s var(--ease-out);
+}
+
+.swap:not([data-on]) > span:last-child,
+.swap[data-on] > span:first-child {
+  opacity: 0;
+  transform: scale(0.94);
+}
+
+.swap path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+}
+
+.swap[data-on] path {
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset 0.24s var(--ease-out) 0.08s;
+}
+
+/* お祝い：タコが飛びこみ、紙吹雪が 1 回だけはじける */
+.party {
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+
+.party-tako {
+  animation: tako-in 0.55s var(--ease-spring) backwards;
+}
+
+.confetti-burst {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  /* 紙吹雪の届く広さの単位。広い画面でも散らばりすぎないように */
+  --u: min(1vw, 6px);
+}
+
+.confetti-burst > i {
+  position: absolute;
+  width: 8px;
+  height: 12px;
+  margin: -6px 0 0 -4px;
+  border-radius: 2px;
+  background: var(--c);
+  opacity: 0;
+  animation: confetti 1.15s linear var(--d);
+}
+
+@keyframes confetti {
+  0% {
+    opacity: 1;
+    transform: scale(0.4);
+    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  45% {
+    opacity: 1;
+    transform: translate(calc(var(--x) * var(--u)), calc(var(--y) * var(--u)))
+      rotate(var(--r));
+    animation-timing-function: ease-in;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(
+        calc(var(--x) * var(--u) * 1.08),
+        calc(var(--y) * var(--u) + 70px)
+      )
+      rotate(calc(var(--r) * 1.6));
+  }
+}
+
+/* 回答状況：答えた人数ぶんのタコが、左から順にぴょこっと色づく */
+.tako-count > span.on {
+  animation: tako-in 0.4s var(--ease-spring) calc(min(var(--i), 8) * 60ms)
+    backwards;
+}
+
+/* エラーは、出たことに気づけるように、少しだけ動いてあらわれる */
+.error[role="alert"] {
+  animation: rise 0.24s var(--ease-out);
+}
+
+/* 行進を止めるボタン */
+.parade-wrap {
+  position: relative;
+}
+
+.parade-toggle::before {
+  content: "";
+  position: absolute;
+  inset: 8px;
+  z-index: -1;
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.parade-toggle {
+  position: absolute;
+  isolation: isolate;
+  right: -14px;
+  top: calc(50% - 22px);
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+/* カードが下から入ってくるとき、少し持ち上がる（対応したブラウザだけ。JS は使わない）。
+   濃さは変えない：まだ見ていないカードも、ページ全体のスクリーンショットや印刷にちゃんと写るように。
+   fill は backwards だけ：入りきったあとに transform を残すと、中の position: fixed がくずれるため */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .steps > .card,
+    .sample-result.card,
+    .group-tile,
+    .result-main > .card {
+      animation: lift linear backwards;
+      animation-timeline: view();
+      animation-range: entry 0px entry 160px;
+    }
+  }
+}
+
+@keyframes lift {
+  from {
+    /* 縮小（scale）は使わない：長いカード（くわしい分析）では、上の端が 100px 以上ずれる */
+    transform: translateY(22px);
+  }
+}
+
+/* 4 つの軸：画面に入ったら 1 回だけ、「半々」から寄った側へのびる（印の .go は LeanBar が付ける）。
+   付くまでは最後の位置のまま。つまみと塗りは同じ長さ・同じ動き方で、先をはなれない */
+.meter .bar.go .fill {
+  animation: lean-fill 0.8s var(--ease-in-out) 0.12s backwards;
+}
+
+.meter .bar.go .knob-run {
+  animation: lean-knob 0.8s var(--ease-in-out) 0.12s backwards;
+}
+
+/* 結果発表の演出の裏では待ち、演出が消えはじめてから動く */
+.reveal:not(.leaving) ~ .result-grid .bar.go :is(.fill, .knob-run) {
+  animation-play-state: paused;
+}
+
+@keyframes lean-fill {
+  from {
+    transform: translateX(var(--from));
+  }
+}
+
+@keyframes lean-knob {
+  from {
+    transform: translateX(50%);
+  }
+}
+
+/* もくじから飛んだとき、見出しが画面の上の端にくっつかないように */
+[id^="sec-"],
+#share,
+#ask-more {
+  scroll-margin-top: 28px;
+}
+
+/* 並びの整え */
+
+/* 一覧の余白なし（.list-plain）が、並びの間（.stack）まで打ち消さないように */
+.card.stack > * + .list-plain {
+  margin-top: 16px;
+}
+
+.card.stack > a.small {
+  display: inline-block;
+}
+
+/* 幅 360px 未満では、見出しの上のタコ 4 体を少し縮める（横にはみ出さないように） */
+@media (max-width: 359px) {
+  .hero-mascots {
+    zoom: 0.8;
+  }
+}
+
+.group-types {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 12px;
+}
+
+.group-type {
+  padding: 10px 6px;
+  border-radius: 12px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.group-type b {
+  display: block;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+}
+
+/* トップは、まとまりごとの間を広めにとり、話の切れ目が分かるように */
+.home > * + .sample-result,
+.home > * + .home-types {
+  margin-top: 36px;
+}
+
+/* カードの下のふち（6px）のぶん、次のボタンとの間を広げる */
+.type-card + * {
+  margin-top: 24px;
+}
+
+.type-card .group {
+  margin-top: 4px;
+}
+
+@media (min-width: 960px) {
+  .home > * + .sample-result,
+  .home > * + .home-types {
+    margin-top: 56px;
+  }
+
+  /* 使い方：番号の横（右上）にタコ */
+  .steps .step-tako {
+    position: absolute;
+    top: 14px;
+    right: 18px;
+  }
+
+  /* 見本：左にタイプと文、右に 4 つの軸（1 列だと帯が間のびするため） */
+  .sample-result.card {
+    display: grid;
+    grid-template-columns: 1fr 1.15fr;
+    grid-template-rows: auto auto auto 1fr;
+    column-gap: 48px;
+    padding: 28px;
+  }
+
+  .sample-result.card > :nth-child(3) {
+    grid-column: 2;
+    grid-row: 1 / span 4;
+    margin-top: 0;
+  }
 }

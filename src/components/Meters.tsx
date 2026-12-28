@@ -3,13 +3,13 @@
 // 真ん中の目印（ちょうど半々）をこえて塗られているので、どちらに寄っているかが分かる。
 // mascot を渡すと、つまみをそのタイプのタコにする（周りから見た帯だけ。自分の帯は丸いつまみのまま）
 import { AXES, POLE_LABEL } from "../data/framework";
-import { leanFill, leanPosition } from "../lib/compare";
 import {
   WEAK_PERCENT,
   type AxisResult,
   type SelfAxis,
   type Spread,
 } from "../lib/scoring";
+import { LeanBar } from "./LeanBar";
 import { Octopus } from "./Octopus";
 
 // 帯の下に添える、友達の見え方の散らばり（§7.3）。言い切れない軸には何も添えない
@@ -27,39 +27,6 @@ function valueLabel(a: Point) {
   return a.tie
     ? "どちらとも言えない（50%）"
     : `${POLE_LABEL[a.pole].name} ${a.percent}%`;
-}
-
-function Bar({
-  point,
-  label,
-  self = false,
-  mascot,
-}: {
-  point: Point;
-  label: string;
-  self?: boolean;
-  mascot?: string;
-}) {
-  const pos = leanPosition(point);
-  const fill = leanFill(point);
-  return (
-    <div className={`bar${self ? " self" : ""}`} role="img" aria-label={label}>
-      {/* ど真ん中なら、どちらの側にも色を付けない（片方に寄って見えないように） */}
-      {!point.tie && (
-        <div
-          className="fill"
-          style={{ left: `${fill.left}%`, width: `${fill.width}%` }}
-        />
-      )}
-      {mascot && !self ? (
-        <div className="knob tako" style={{ left: `${pos}%` }}>
-          <Octopus code={mascot} size={36} />
-        </div>
-      ) : (
-        <div className="knob" style={{ left: `${pos}%` }} />
-      )}
-    </div>
-  );
 }
 
 // 寄っている側の割合。数字を大きく、％ は小さく出す
@@ -120,12 +87,14 @@ export function Meters({
                 {POLE_LABEL[def.right].name}
               </span>
             </div>
-            <Bar
+            <LeanBar
               point={a}
               label={`${self ? "周りから見ると " : ""}${valueLabel(a)}`}
-              mascot={mascot}
+              knob={mascot && <Octopus code={mascot} size={36} />}
             />
-            {s && <Bar point={s} label={`自分では ${valueLabel(s)}`} self />}
+            {s && (
+              <LeanBar point={s} label={`自分では ${valueLabel(s)}`} self />
+            )}
             {spread && (
               <p className={`meter-spread ${spread}`}>{SPREAD_LABEL[spread]}</p>
             )}

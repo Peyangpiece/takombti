@@ -237,6 +237,10 @@ export function prefersReducedMotion(): boolean {
 export function scrollToId(id: string): void {
   const el = document.getElementById(id);
   if (!el) return;
+  // 下から入ってくる動き（globals.css の lift）の途中の位置で測ると、行き先がずれる。
+  // 行き先のカードは動きを切って、最後の位置で測る
+  const card = el.closest<HTMLElement>(".card");
+  if (card) card.style.animation = "none";
   el.scrollIntoView({
     behavior: prefersReducedMotion() ? "auto" : "smooth",
     block: "start",
