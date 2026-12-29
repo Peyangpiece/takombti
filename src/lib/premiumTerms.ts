@@ -28,6 +28,11 @@ export const PRODUCT_ID = "analysis";
 // 支払いの前に見せる条件の文の版。条件の表・年齢の選択の文を変えたら、日付を変える
 export const TERMS_VERSION = "2027-01-12";
 
+// 規約の改定の効力日（src/lib/revision.ts）より前に売る「特典つきの応援」（§4.11）。金額は /legal の表記と同じ。
+// 特典はどの金額でも同じ。効力日を過ぎたら、これを使うところと一緒に消す
+export const SUPPORT_TIERS_YEN = [300, 500, 1000];
+export const SUPPORT_INITIAL_YEN = 500;
+
 // 支払いの前に選ぶ年齢の区分
 export type AgeGroup = "adult" | "minor";
 export const AGE_LABEL: Record<AgeGroup, string> = {

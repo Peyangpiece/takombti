@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Header } from "@/components/Shell";
 import { SELLER, sellerReady } from "@/data/seller";
 import { premiumOffer } from "@/lib/stripe";
-import { currentOffer } from "@/lib/sales";
+import { currentOffer, currentSupport } from "@/lib/sales";
 import {
   MIN_PREMIUM_DAYS,
   PAYMENT_TERMS,
@@ -31,7 +31,9 @@ function LegalTable({ rows }: { rows: [string, string][] }) {
 
 // 特定商取引法に基づく表記（仕様書 §4.11）。規約の改定の効力日までは「特典つきの応援」、効力日からは「くわしい分析」の表記を出す
 export default async function Legal() {
-  const paused = premiumOffer() !== null && (await currentOffer()) === null;
+  const paused =
+    premiumOffer() !== null &&
+    ((await currentOffer()) ?? (await currentSupport())) === null;
   const inForce = revisionInForce();
   const hidden = "請求があれば遅滞なく開示します";
   const seller: [string, string][] = [

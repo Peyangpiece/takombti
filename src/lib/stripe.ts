@@ -6,6 +6,7 @@
 
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { recordOffer } from "./offerStats";
+import { recordSupport } from "./supportStats";
 import { getDb } from "./db";
 import { SELLER, sellerReady } from "../data/seller";
 import { newFortuneCode } from "./fortune";
@@ -73,6 +74,19 @@ async function logStripeFailure(
   );
 }
 
+// 売るもの：analysis（くわしい分析）か、改定の効力日より前の support（特典つきの応援。§4.11）
+export type SaleKind = "analysis" | "support";
+const SALE_TEXT: Record<SaleKind, { name: string; terms: string }> = {
+  analysis: {
+    name: `たこ診 ${PRODUCT_NAME}`,
+    terms: `支払い：${PAYMENT_TERMS}。デジタルの読み物のため、提供したあとの返金・取り消しはできません（見られないときは返金します）。結果が出てから 180 日まで見られ、診断を消すと見られなくなります。支払うと、この診断の人数はふやせません。`,
+  },
+  support: {
+    name: "たこ診 特典つきの応援（くわしい分析・タコ占いの合言葉）",
+    terms: `支払い：${PAYMENT_TERMS}。デジタルの特典のため、提供したあとの返金・取り消しはできません（特典が見られないときは返金します）。特典は結果が出てから 180 日まで見られ、診断を消すと見られなくなります。支払うと、この診断の人数はふやせません。`,
+  },
+};
+
 // Stripe の支払いのページを作り、そのアドレスと ID を返す
 export async function createCheckoutSession(
   surveyId: string,
@@ -80,6 +94,7 @@ export async function createCheckoutSession(
   price: number,
   secretKey = process.env.STRIPE_SECRET_KEY ?? "",
   fetchImpl: typeof fetch = fetch,
+  kind: SaleKind = "analysis",
 ): Promise<{ url: string; id: string } | null> {
   const body = new URLSearchParams({
     mode: "payment",
@@ -88,12 +103,13 @@ export async function createCheckoutSession(
     "line_items[0][quantity]": "1",
     "line_items[0][price_data][currency]": "jpy",
     "line_items[0][price_data][unit_amount]": String(price),
-    "line_items[0][price_data][product_data][name]": `たこ診 ${PRODUCT_NAME}`,
+    "line_items[0][price_data][product_data][name]": SALE_TEXT[kind].name,
     // 支払いのボタンのそばに、大事な条件をもう一度出す（特定商取引法の最終確認の表示）
-    "custom_text[submit][message]": `支払い：${PAYMENT_TERMS}。デジタルの読み物のため、提供したあとの返金・取り消しはできません（見られないときは返金します）。結果が出てから 180 日まで見られ、診断を消すと見られなくなります。支払うと、この診断の人数はふやせません。`,
+    "custom_text[submit][message]": SALE_TEXT[kind].terms,
     client_reference_id: surveyId,
     "metadata[survey_id]": surveyId,
-    "metadata[product]": PRODUCT_ID,
+    // 特典つきの応援には商品の印を付けない（知らせを受けたとき、印がなければタコ占いの合言葉も作る）
+    ...(kind === "analysis" ? { "metadata[product]": PRODUCT_ID } : {}),
     // 選んだ金額を覚えておく。知らせを受けたとき、いまの設定ではなく、この金額と払われた金額をくらべる
     // （あとで金額の設定を変えても、払われた支払いを見落とさないため）
     "metadata[amount_yen]": String(price),
@@ -180,12 +196,13 @@ export async function closeCheckout(
 // 支払いのページを開いた結果。processing：前のページで払われていて、知らせを待っている
 export type CheckoutStart = { url: string } | { processing: true } | null;
 
-// 支払いのページを開く。同じ診断で前に作ったページがあれば先に閉じ、新しいページの ID を覚える
+// 支払いのページを開く。age が null なら「特典つきの応援」（年齢の区分は、いまのプライバシーポリシーにないので残さない）。
+// 同じ診断で前に作ったページがあれば先に閉じ、新しいページの ID を覚える
 export async function startCheckout(
   surveyId: string,
   origin: string,
   price: number,
-  age: AgeGroup,
+  age: AgeGroup | null,
   fetchImpl: typeof fetch = fetch,
   now = new Date(),
 ): Promise<CheckoutStart> {
@@ -211,12 +228,13 @@ export async function startCheckout(
       price,
       undefined,
       fetchImpl,
+      age === null ? "support" : "analysis",
     );
     if (!s) return null;
     await tx.query(
       `update surveys set checkout_session_id = $2, checkout_age = $3,
               checkout_agreed_at = $4, checkout_terms = $5 where id = $1`,
-      [surveyId, s.id, age, now, TERMS_VERSION],
+      [surveyId, s.id, age, age && now, age && TERMS_VERSION],
     );
     return { url: s.url };
   });
@@ -370,7 +388,9 @@ export async function handleStripeEvent(
         where id = $1`,
       [surveyId, product ? null : newFortuneCode()],
     );
-    if (product) await recordOffer(tx, surveyId, "paid");
+    await (product
+      ? recordOffer(tx, surveyId, "paid")
+      : recordSupport(tx, surveyId, "paid"));
     return "opened" as const;
   });
 }
