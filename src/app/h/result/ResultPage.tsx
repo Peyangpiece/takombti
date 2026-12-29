@@ -11,6 +11,7 @@ import {
 } from "@/components/Shell";
 import { DeleteSurvey } from "@/components/DeleteSurvey";
 import { OfferCard } from "@/components/OfferCard";
+import { SupportCard } from "@/components/SupportCard";
 import dynamic from "next/dynamic";
 // くわしい分析は、買った診断だけが使うので、その画面の JS を分けて読む
 const DetailedAnalysis = dynamic(
@@ -502,6 +503,19 @@ export function ResultPage() {
                 onShareChange={() => void reload()}
               />
             </section>
+          )}
+
+          {/* 特典つきの応援（規約の改定の効力日より前だけ。§4.11）。前と同じく、シェアのあとに置く */}
+          {view.support && (
+            <SupportCard
+              code={result.type}
+              n={result.n}
+              hostKey={state.hostKey}
+              tiers={view.support}
+              daysLeft={view.daysLeft}
+              deleteAt={view.deleteAt}
+              onChange={() => void reload()}
+            />
           )}
 
           <section id="ask-more" className="stack">

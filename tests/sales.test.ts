@@ -139,7 +139,7 @@ describe("販売を止めるスイッチ", () => {
 });
 
 describe("効力日より前", () => {
-  it("スイッチを入れていても、売らない・記録しない・判定を残さない", async () => {
+  it("スイッチを入れていても、新しい商品は売らない・記録しない・判定を残さない", async () => {
     vi.setSystemTime(new Date(REVISION_AT).getTime() - 1);
     const s = await completed();
     expect(await saveSelf(s.hostKey, Array(QUESTIONS.length).fill(1))).toBe(
@@ -171,7 +171,7 @@ describe("効力日より前", () => {
     expect(rows[0]).toEqual({ m: null, o: null });
     const legal = renderToStaticMarkup(await Legal());
     expect(legal).toContain("300 円・500 円・1,000 円");
-    expect(legal).toContain("受け付けを止めています");
+    expect(legal).not.toContain("受け付けを止めています");
   });
 });
 

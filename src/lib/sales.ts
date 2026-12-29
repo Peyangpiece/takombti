@@ -2,6 +2,7 @@
 // 止めるのは新しい申し込みだけ。すでに買った人の特典と、開いてある支払いのページの支払いは、そのまま受け付ける
 import { getDb } from "./db";
 import { revisionInForce } from "./revision";
+import { SUPPORT_TIERS_YEN } from "./premiumTerms";
 import { premiumOffer, type PremiumOffer } from "./stripe";
 
 export async function isSalesPaused(): Promise<boolean> {
@@ -26,12 +27,22 @@ export async function setSalesPaused(
 }
 
 // いま新しく売れるもの。設定がないとき・販売を止めているときは null。
-// 規約の改定の効力日より前は、スイッチを入れても売らない（新しい商品の決まりが、まだ効いていないため）
+// 規約の改定の効力日より前は売らない（新しい商品の決まりが、まだ効いていないため。それまでは currentSupport）
 export async function currentOffer(
   now = new Date(),
 ): Promise<PremiumOffer | null> {
   const offer = premiumOffer();
   return offer && revisionInForce(now) && !(await isSalesPaused())
     ? offer
+    : null;
+}
+
+// 効力日より前に売る「特典つきの応援」の、選べる金額。効力日からは null で、currentOffer に入れかわる
+// （同じスイッチで止まる。2 つが同時に売られることはない）
+export async function currentSupport(
+  now = new Date(),
+): Promise<number[] | null> {
+  return premiumOffer() && !revisionInForce(now) && !(await isSalesPaused())
+    ? SUPPORT_TIERS_YEN
     : null;
 }

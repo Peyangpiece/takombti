@@ -16,12 +16,12 @@ import {
   type AgeGroup,
 } from "@/lib/premiumTerms";
 
-const DISMISS_KEY = "takoshin:support-dismissed";
+export const DISMISS_KEY = "takoshin:support-dismissed";
 // Stripe から戻ったときに、どの結果の画面へ戻るか（管理用の鍵を Stripe に渡さないため、端末に覚えておく）
 export const RETURN_KEY = "takoshin:premium-return";
 // 支払いのあと、はじめて結果の画面へ戻ったときに「開きました」と知らせるための印
 export const OPENED_KEY = "takoshin:premium-opened";
-const HIDE_DAYS = 30;
+export const HIDE_DAYS = 30;
 
 export function sendOfferEvent(
   hostKey: string,

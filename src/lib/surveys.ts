@@ -22,7 +22,7 @@ import { hasFeedback } from "./offerStats";
 import { revisionInForce } from "./revision";
 import { deepReading, type DeepReading } from "./deepAnalysis";
 import { closeCheckout, type PremiumOffer } from "./stripe";
-import { currentOffer } from "./sales";
+import { currentOffer, currentSupport } from "./sales";
 import {
   markFirst,
   recordCreated,
@@ -401,6 +401,8 @@ export interface HostView {
   fortuneCode: string | null;
   // くわしい分析を売れるときの値段。販売を止めている・出せる問いが 1 つもない・もう買ったなら null
   offer: PremiumOffer | null;
+  // 「特典つきの応援」で選べる金額（規約の改定の効力日より前だけ。それ以外は null）
+  support: number[] | null;
   // 自分と友達で見方の向きが分かれた質問があるか（はじめの 1 回の判定。まだ・分からないときは null）
   splitMark: boolean | null;
   // 「読んでよかった？」を聞くか（買った診断で、まだ答えていないとき）
@@ -521,8 +523,10 @@ export async function getHost(
       : null;
   // 売り場（§4.11）。中身を出せる問いが 1 つもない診断では売らない
   let offer: PremiumOffer | null = null;
+  let support: number[] | null = null;
   let splitMark: boolean | null = null;
   if (result && !premium && !row.suspended_at) {
+    support = await currentSupport(now);
     offer = await currentOffer(now);
     if (offer) {
       const a = analyze(
@@ -585,6 +589,7 @@ export async function getHost(
         : null,
     fortuneCode: premium ? (row.fortune_code ?? null) : null,
     offer,
+    support,
     splitMark,
     askFeedback:
       premium &&

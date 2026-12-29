@@ -1,10 +1,59 @@
-// 前の「応援のお願い」の記録の集計（仕様書 §4.11）。2027-01-12 からの売り場の記録は offerStats.ts。
-// 新しくは記録しない。残っている記録（400 日）を /admin で見るためだけにある
-import { getDb } from "./db";
+// 「応援のお願い」の記録と集計（仕様書 §4.11）。規約の改定の効力日（2027-01-12）からの売り場の記録は offerStats.ts。
+// 効力日からは新しく記録しない（それより前に開いた支払いのページで払われた分だけは残す）
+import { randomBytes } from "node:crypto";
+import { getDb, type Queryable } from "./db";
 import { jstDay } from "./visits";
 
 export const KEEP_SUPPORT_DAYS = 400;
 const DAY = 24 * 60 * 60 * 1000;
+
+export type SupportEvent = "seen" | "gift" | "closed" | "checkout" | "paid";
+
+const COLUMN: Record<Exclude<SupportEvent, "seen">, string> = {
+  gift: "gift_at",
+  closed: "closed_at",
+  checkout: "checkout_at",
+  paid: "paid_at",
+};
+
+// その診断の記録の行を作り（なければ）、出来事の日時を付ける（最初の 1 回だけ）。
+// 応援のお願いを見たことは、行があることで表す
+export async function recordSupport(
+  q: Queryable,
+  surveyId: string,
+  event: SupportEvent,
+  now = new Date(),
+): Promise<void> {
+  const { rows } = await q.query<{ support_record_id: string | null }>(
+    `select support_record_id from surveys where id = $1`,
+    [surveyId],
+  );
+  if (rows.length === 0) return;
+  let id = rows[0].support_record_id;
+  if (!id) {
+    // 同時に 2 つ届いても行が 1 つになるよう、行を作ってから「まだなければ」診断に結びつける。
+    // 先にほかの行が結びついていたら、作った行は消して、そちらを使う
+    const fresh = randomBytes(12).toString("base64url");
+    await q.query(`insert into support_records (id, day) values ($1, $2)`, [
+      fresh,
+      jstDay(now),
+    ]);
+    const linked = await q.query<{ support_record_id: string }>(
+      `update surveys set support_record_id = coalesce(support_record_id, $2)
+        where id = $1 returning support_record_id`,
+      [surveyId, fresh],
+    );
+    id = linked.rows[0]?.support_record_id ?? fresh;
+    if (id !== fresh)
+      await q.query(`delete from support_records where id = $1`, [fresh]);
+  }
+  if (event === "seen") return;
+  const col = COLUMN[event];
+  await q.query(
+    `update support_records set ${col} = coalesce(${col}, $2) where id = $1`,
+    [id, now],
+  );
+}
 
 export interface SupportSummary {
   days: number | null; // null はすべて（残っている 400 日分）

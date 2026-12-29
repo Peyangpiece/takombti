@@ -378,7 +378,7 @@ function SupportCard({
   );
   return (
     <section className="card stack">
-      <b>前の「応援のお願い」（2027年1月11日まで）</b>
+      <b>「応援のお願い」（特典つきの応援。2027年1月11日まで）</b>
       <div className="btn-row">
         {SUPPORT_RANGES.map((r) => (
           <button
