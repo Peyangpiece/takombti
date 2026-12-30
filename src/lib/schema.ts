@@ -119,6 +119,10 @@ create table if not exists offer_records (
   feedback_at timestamptz null
 );
 create index if not exists offer_records_day_idx on offer_records (day);
+-- くわしい結果のページ（§4.12）のリンクの ID。公開していなければ null。カードの公開リンク（share_id）とは別の乱数
+-- （カードのリンクから、くわしい結果にたどり着けないように）
+alter table surveys add column if not exists detail_id text null;
+create unique index if not exists surveys_detail_id_idx on surveys (detail_id);
 alter table surveys add column if not exists offer_record_id text null;
 -- 自分と友達で見方の向きが分かれた質問があるか。はじめに 1 回だけ判定して残す（答え直しのたびに変えると、
 -- 変わり目から友達の答えをしぼり込めるため。§4.11）
@@ -351,6 +355,11 @@ alter table responses alter column created_at set default date_trunc('day', now(
   {
     // 2026-12-25：くわしい分析の売り場（§4.11）。offer_records と surveys・payments の列を足した。直すデータはない
     version: 7,
+    sql: ``,
+  },
+  {
+    // 2026-12-30：くわしい結果のページの公開（§4.12）。surveys.detail_id を足した。直すデータはない（どの診断も非公開から始まる）
+    version: 8,
     sql: ``,
   },
 ];

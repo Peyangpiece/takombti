@@ -282,8 +282,7 @@ export function ResultNotifyCard({
         <>
           <p className="small">
             みんなの答えがそろったら、この端末に 1
-            回だけ通知します（結果の中身は{nickname}
-            だけが見られます）。メールや電話番号は要りません。
+            回だけ通知します（結果の中身は届きません）。メールや電話番号は要りません。
           </p>
           <button
             type="button"

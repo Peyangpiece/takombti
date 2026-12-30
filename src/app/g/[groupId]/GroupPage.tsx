@@ -621,7 +621,7 @@ function StartedView({
               あと {mine.remaining} 人で結果発表！
             </p>
             <p className="muted small">
-              ほかのメンバーみんながあなたについて答えたら、結果が出ます（結果はあなただけが見られます）。
+              ほかのメンバーみんながあなたについて答えたら、結果が出ます（公開しないかぎり、結果はあなただけが見られます）。
             </p>
             <a href={`/h#${hostKey}`} className="btn secondary">
               回答状況を見る

@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { getShared } from "@/lib/surveys";
+import { getSharedCard } from "@/lib/surveys";
 import { IMAGE_LIMIT, allowResponse, clientIp, isId, json } from "@/lib/http";
 import { renderResultImage } from "@/lib/image";
 
@@ -19,7 +19,7 @@ export async function GET(
     ))
   )
     return json({ error: "rate_limited" }, 429);
-  const view = await getShared(shareId);
+  const view = await getSharedCard(shareId);
   if (!view) return json({ error: "not_found" }, 404);
   const size =
     req.nextUrl.searchParams.get("size") === "story" ? "story" : "wide";

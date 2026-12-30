@@ -595,7 +595,8 @@ export function RespondFlow({ surveyId }: { surveyId: string }) {
             </p>
           )}
           <p className="muted small">
-            みんなの答えをまとめた結果は、{name}だけが見られます。
+            みんなの答えをまとめた結果は、{name}に届きます。{name}
+            が公開したときは、ほかの人も見られます。
           </p>
         </div>
       )}
