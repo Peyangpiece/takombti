@@ -8,11 +8,6 @@ export function revisionInForce(now = new Date()): boolean {
   return now.getTime() >= new Date(REVISION_AT).getTime();
 }
 
-// くわしい結果のページの公開（仕様書 §4.12）は、上の改定より先に始める。プライバシーポリシーの「3. 匿名性」「4. 公開」だけが、
-// この日の 0 時に切りかわる。公開（デプロイ）がこの日より後になるときは、予告が先になるよう、日を後ろにずらす
-export const SHARING_AT = "2027-01-01T00:00:00+09:00";
-export const SHARING_DAY = "2027年1月1日";
-
-export function sharingInForce(now = new Date()): boolean {
-  return now.getTime() >= new Date(SHARING_AT).getTime();
-}
+// くわしい結果のページの公開（仕様書 §4.12）を始めた日。はじめは上の改定と同じ日の予定で予告したが、早めた
+export const SHARING_AT = "2026-12-31T00:00:00+09:00";
+export const SHARING_DAY = "2026年12月31日";

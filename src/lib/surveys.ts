@@ -19,7 +19,7 @@ import { RELATIONS } from "../data/framework";
 import { QUESTION_VERSION } from "../data/questions";
 import { analyze, type DetailedAnalysis } from "./premium";
 import { hasFeedback } from "./offerStats";
-import { revisionInForce, sharingInForce } from "./revision";
+import { revisionInForce } from "./revision";
 import { deepReading, type DeepReading } from "./deepAnalysis";
 import { closeCheckout, type PremiumOffer } from "./stripe";
 import { currentOffer, currentSupport } from "./sales";
@@ -384,7 +384,7 @@ export interface HostView {
   // 保存期限までの残り日数（切り上げ）
   daysLeft: number | null;
   shareId: string | null;
-  // くわしい結果のページ（§4.12）のリンクの ID と、いま公開できるか（sharingInForce）
+  // くわしい結果のページ（§4.12）のリンクの ID と、いま公開できるか
   detailId: string | null;
   canShareDetail: boolean;
   result: Result | null;
@@ -607,7 +607,7 @@ export async function getHost(
       : null,
     shareId: row.share_id,
     detailId: row.detail_id ?? null,
-    canShareDetail: result !== null && !row.suspended_at && sharingInForce(now),
+    canShareDetail: result !== null && !row.suspended_at,
     result,
     spreads,
     topBehaviors,
@@ -771,7 +771,7 @@ export async function setShare(
   });
 }
 
-// くわしい結果のページ（§4.12）を公開する・やめる。公開できるのは、プライバシーポリシーで知らせた日から（sharingInForce）
+// くわしい結果のページ（§4.12）を公開する・やめる。一時停止中は、やめることだけできる
 export async function setDetailShare(
   hostKey: string,
   on: boolean,
@@ -783,8 +783,7 @@ export async function setDetailShare(
     if (!row) return { status: "not_found" as const };
     if (effectiveStatus(row, now) !== "completed")
       return { status: "not_open" as const };
-    if (on && (row.suspended_at || !sharingInForce(now)))
-      return { status: "not_open" as const };
+    if (on && row.suspended_at) return { status: "not_open" as const };
     if (on && row.detail_id)
       return { status: "ok" as const, detailId: row.detail_id };
     const detailId = on ? newId() : null;

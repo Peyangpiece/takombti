@@ -13,7 +13,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { closeShop, openShop } from "./openShop";
 import { createPgliteDb, migrate, setDbForTest, type Db } from "../src/lib/db";
 import { QUESTIONS } from "../src/data/questions";
-import { REVISION_AT, SHARING_AT } from "../src/lib/revision";
+import { REVISION_AT } from "../src/lib/revision";
 import { createInquiry, listInquiries } from "../src/lib/inquiries";
 import {
   createSurvey,
@@ -43,7 +43,6 @@ beforeAll(async () => {
   }
 });
 const REVISION = new Date(REVISION_AT).getTime();
-const SHARING = new Date(SHARING_AT).getTime();
 beforeEach(async () => {
   openShop();
   await db.exec("delete from inquiries; delete from surveys;");
@@ -71,12 +70,13 @@ const buy = (surveyId: string) =>
   );
 
 describe("くわしい結果のページの公開", () => {
-  it("知らせた日（1 月 1 日）の 0 時から公開できる。それより前に作った診断でも使える", async () => {
-    vi.setSystemTime(SHARING - 1);
+  it("有料の部分の改定（1 月 12 日）を待たずに公開できる。結果が出る前はできない", async () => {
+    vi.setSystemTime(REVISION - 1);
+    const open = await createSurvey({ nickname: "たろう", targetCount: 3 });
+    if (!open.ok) throw new Error();
+    expect((await getHost(open.hostKey))!.canShareDetail).toBe(false);
+    expect((await setDetailShare(open.hostKey, true)).status).toBe("not_open");
     const s = await completed();
-    expect((await getHost(s.hostKey))!.canShareDetail).toBe(false);
-    expect((await setDetailShare(s.hostKey, true)).status).toBe("not_open");
-    vi.setSystemTime(SHARING);
     expect((await getHost(s.hostKey))!.canShareDetail).toBe(true);
     expect((await setDetailShare(s.hostKey, true)).status).toBe("ok");
   });
@@ -176,24 +176,13 @@ describe("くわしい結果のページの公開", () => {
     expect((await listInquiries())[0].surveyId).toBe(s.surveyId);
   });
 
-  it("プライバシーポリシー：公開の範囲は 1 月 1 日に、有料の部分は 1 月 12 日に切りかわる", () => {
-    const old = "ことを選んだときだけ、タイプのカード";
-    const next = "くわしい結果：ホストの結果の画面と同じ中身";
-    const at = (t: number) => {
+  it("プライバシーポリシーに、公開の範囲と推測のおそれを書く", () => {
+    for (const t of [REVISION - 1, REVISION]) {
       vi.setSystemTime(t);
-      return renderToStaticMarkup(Privacy());
-    };
-    const before = at(SHARING - 1);
-    expect(before).toContain("2027年1月1日から、公開できる範囲が変わります");
-    expect(before).toContain(next);
-    expect(before).toContain(old);
-    const shared = at(SHARING);
-    expect(shared).not.toContain("公開できる範囲が変わります");
-    expect(shared).toContain("2027年1月12日から、次のとおり変わります");
-    expect(shared).toContain(next);
-    expect(shared).not.toContain(old);
-    const after = at(REVISION);
-    expect(after).not.toContain("改定のお知らせ");
-    expect(after).toContain(next);
+      const html = renderToStaticMarkup(Privacy());
+      expect(html).toContain("くわしい結果：ホストの結果の画面と同じ中身");
+      expect(html).toContain("ほかの人の答えの一部を推測できてしまう");
+      expect(html).not.toContain("ことを選んだときだけ、タイプのカード");
+    }
   });
 });

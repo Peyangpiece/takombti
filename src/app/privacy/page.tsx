@@ -1,12 +1,7 @@
 import type { Metadata } from "next";
 import { ContactLink, Header } from "@/components/Shell";
 import { SELLER } from "@/data/seller";
-import {
-  REVISION_DAY,
-  SHARING_DAY,
-  revisionInForce,
-  sharingInForce,
-} from "@/lib/revision";
+import { REVISION_DAY, SHARING_DAY, revisionInForce } from "@/lib/revision";
 
 export const metadata: Metadata = { title: "プライバシーポリシー" };
 // 改定の効力日に本文を切りかえるため、開くたびに描く
@@ -35,7 +30,7 @@ const NEXT = {
     "くわしい結果：ホストの結果の画面と同じ中身。タイプのカードの中身のほかに、友達の答えのまとめ（質問ごとの人数、関係ごとの見え方、友達 1 人ずつの見え方を名前なしの点で表した図など）、ホストの自己回答との比較、購入した診断では「くわしい分析」を含みます",
   ],
   publishNote:
-    "2 つは別々のリンクで、ホストはいつでも、それぞれの公開をやめられます。くわしい結果でも、だれが何と答えたかは表示しません。2027年1月1日より前に作られた診断や、それより前に受け付けた回答も対象です。",
+    "2 つは別々のリンクで、ホストはいつでも、それぞれの公開をやめられます。くわしい結果でも、だれが何と答えたかは表示しません。2026年12月31日より前に作られた診断や、それより前に受け付けた回答も対象です。",
   guess:
     "ホストがくわしい結果を公開したときは、それを見た回答者が、まとめた人数から自分の答えを引いて、ほかの人の答えの一部を推測できてしまうことがあります。回答の人数が少ないほど、推測しやすくなります",
   keepReaction: "くわしい分析の案内への反応：400 日で自動的に消します",
@@ -62,34 +57,20 @@ function PublishText() {
 
 export default function Privacy() {
   const inForce = revisionInForce();
-  const sharing = sharingInForce();
   return (
     <main className="page legal stack">
       <Header />
       <h1>プライバシーポリシー</h1>
       <p className="muted small">
         制定：2026年10月26日／改定：
-        {inForce ? REVISION_DAY : sharing ? SHARING_DAY : "2026年10月31日"}
+        {inForce ? REVISION_DAY : SHARING_DAY}
       </p>
-      {!sharing && (
-        <section
-          className="card stack"
-          aria-label="公開についての改定のお知らせ"
-        >
-          <b>改定のお知らせ：{SHARING_DAY}から、公開できる範囲が変わります</b>
-          <p className="small">
-            ホストが選んだときは、<b>くわしい結果のページも公開できる</b>
-            ようにします（これまではタイプのカードだけでした）。
-          </p>
-          <details>
-            <summary>改定後の内容を見る</summary>
-            <h2>「3. 匿名性」に足す項目</h2>
-            <p>{NEXT.guess}</p>
-            <h2>「4. 公開」</h2>
-            <PublishText />
-          </details>
-        </section>
-      )}
+      <p className="muted small">
+        {SHARING_DAY}
+        の改定：ホストが選んだときは、タイプのカードのほかに、くわしい結果のページも公開できるようにしました（「3.
+        匿名性」「4. 公開」）。はじめは {REVISION_DAY}
+        からと知らせていましたが、早めました。
+      </p>
       {!inForce && (
         <section className="card stack" aria-label="改定のお知らせ">
           <b>改定のお知らせ：{REVISION_DAY}から、次のとおり変わります</b>
@@ -331,18 +312,11 @@ export default function Privacy() {
         <li>
           ただし、ホストが自分の診断に友達のふりをして何人分も答えた場合などは、まとめた結果から、ほかの人の答えの一部が推測できてしまうことがあり、仕組みの上で防ぎきれません（利用規約で禁止しています）
         </li>
-        {sharing && <li>{NEXT.guess}</li>}
+        <li>{NEXT.guess}</li>
       </ul>
 
       <h2>4. 公開</h2>
-      {sharing ? (
-        <PublishText />
-      ) : (
-        <p>
-          結果は、ホストが公開リンクを作ることを選んだときだけ、タイプのカード（呼び名・タイプ・4
-          つの軸の割合・回答人数）がリンクを知っている人に見えるようになります。ホストはいつでも公開をやめられます。
-        </p>
-      )}
+      <PublishText />
 
       <h2>5. 第三者への提供</h2>
       <p>
