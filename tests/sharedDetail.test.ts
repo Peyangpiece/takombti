@@ -70,12 +70,13 @@ const buy = (surveyId: string) =>
   );
 
 describe("くわしい結果のページの公開", () => {
-  it("改定の効力日の 0 時から公開できる。それより前に作った診断でも使える", async () => {
+  it("有料の部分の改定（1 月 12 日）を待たずに公開できる。結果が出る前はできない", async () => {
     vi.setSystemTime(REVISION - 1);
+    const open = await createSurvey({ nickname: "たろう", targetCount: 3 });
+    if (!open.ok) throw new Error();
+    expect((await getHost(open.hostKey))!.canShareDetail).toBe(false);
+    expect((await setDetailShare(open.hostKey, true)).status).toBe("not_open");
     const s = await completed();
-    expect((await getHost(s.hostKey))!.canShareDetail).toBe(false);
-    expect((await setDetailShare(s.hostKey, true)).status).toBe("not_open");
-    vi.setSystemTime(REVISION);
     expect((await getHost(s.hostKey))!.canShareDetail).toBe(true);
     expect((await setDetailShare(s.hostKey, true)).status).toBe("ok");
   });
@@ -175,15 +176,13 @@ describe("くわしい結果のページの公開", () => {
     expect((await listInquiries())[0].surveyId).toBe(s.surveyId);
   });
 
-  it("プライバシーポリシー：効力日より前は予告、効力日からは本文に出す", () => {
-    vi.setSystemTime(REVISION - 1);
-    const before = renderToStaticMarkup(Privacy());
-    expect(before).toContain("くわしい結果のページも公開できる");
-    expect(before).toContain("ことを選んだときだけ、タイプのカード");
-    vi.setSystemTime(REVISION);
-    const after = renderToStaticMarkup(Privacy());
-    expect(after).not.toContain("改定のお知らせ");
-    expect(after).toContain("くわしい結果：ホストの結果の画面と同じ中身");
-    expect(after).not.toContain("ことを選んだときだけ、タイプのカード");
+  it("プライバシーポリシーに、公開の範囲と推測のおそれを書く", () => {
+    for (const t of [REVISION - 1, REVISION]) {
+      vi.setSystemTime(t);
+      const html = renderToStaticMarkup(Privacy());
+      expect(html).toContain("くわしい結果：ホストの結果の画面と同じ中身");
+      expect(html).toContain("ほかの人の答えの一部を推測できてしまう");
+      expect(html).not.toContain("ことを選んだときだけ、タイプのカード");
+    }
   });
 });

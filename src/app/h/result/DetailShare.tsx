@@ -13,7 +13,7 @@ import {
   withFrom,
   xShareUrl,
 } from "@/lib/client";
-import { REVISION_AT } from "@/lib/revision";
+import { SHARING_AT } from "@/lib/revision";
 
 export function DetailShare({
   hostKey,
@@ -155,7 +155,7 @@ export function DetailShare({
             <b>公開する前に：</b>
             答えてくれた友達が見ると、人数から自分の答えを引いて、ほかの人の答えを推測できることがあります（人数が少ないほど、推測しやすくなります）。
             {completedAt !== null &&
-              new Date(completedAt) < new Date(REVISION_AT) &&
+              new Date(completedAt) < new Date(SHARING_AT) &&
               "また、この診断に答えた友達には「結果は作った人だけが見られる」と伝えていました。公開してよいか、友達に確かめてください。"}
           </p>
           <button
