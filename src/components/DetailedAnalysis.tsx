@@ -69,6 +69,7 @@ function blindText(j: NonNullable<DeepReading["johari"]>): string {
 
 export function DetailedAnalysis({
   hostKey,
+  nickname,
   code,
   n,
   axes,
@@ -79,7 +80,9 @@ export function DetailedAnalysis({
   askFeedback = false,
   canShare = true,
 }: {
-  hostKey: string;
+  // 公開した「くわしい結果」のページ（§4.12）では null
+  hostKey: string | null;
+  nickname: string;
   code: TypeCode;
   n: number;
   axes: AxisResult[];
@@ -107,6 +110,7 @@ export function DetailedAnalysis({
   // 支払いのあと、はじめて開いたときは「開きました」と知らせて、ちがいの先頭へ移る
   const [opened, setOpened] = useState(false);
   useEffect(() => {
+    if (hostKey === null) return;
     try {
       if (window.sessionStorage.getItem(OPENED_KEY) !== "1") return;
       window.sessionStorage.removeItem(OPENED_KEY);
@@ -118,7 +122,7 @@ export function DetailedAnalysis({
     setOpened(true);
     const t = setTimeout(() => scrollToId("sec-deep"), 100);
     return () => clearTimeout(t);
-  }, []);
+  }, [hostKey]);
   const type = getType(code);
 
   return (
@@ -133,7 +137,9 @@ export function DetailedAnalysis({
         <Octopus code={code} size={64} />
         <p className="small">
           友達 {n}
-          人の答えから組み立てた、あなただけの読み解きです。最後に、付録として
+          人の答えから組み立てた、
+          {hostKey === null ? `${nickname}の` : "あなただけの"}
+          読み解きです。最後に、付録として
           {type.name}（{code}）タイプに共通の読み物があります。
         </p>
       </div>
@@ -314,7 +320,9 @@ export function DetailedAnalysis({
         </details>
       </Chapter>
 
-      {askFeedback && <FeedbackCard hostKey={hostKey} canShare={canShare} />}
+      {askFeedback && hostKey !== null && (
+        <FeedbackCard hostKey={hostKey} canShare={canShare} />
+      )}
 
       <section id="deep-appendix" className="stack">
         <h3 className="deep-title">付録：{type.name}タイプに共通の読み物</h3>

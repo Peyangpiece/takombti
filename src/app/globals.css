@@ -3630,3 +3630,8 @@ a.cmp-person:active {
   font-size: 18px;
   outline: none;
 }
+
+/* くわしい結果の共有（§4.12）。長い URL で枠からはみ出さないように */
+.detail-share {
+  overflow-wrap: anywhere;
+}

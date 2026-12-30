@@ -69,6 +69,7 @@ interface SurveyRow {
   delete_at: Date | null;
   result: Result | string | null;
   share_id: string | null;
+  detail_id?: string | null;
   question_version: number;
   shown_counts?: number[] | null;
   premium_at?: Date | string | null;
@@ -383,6 +384,9 @@ export interface HostView {
   // 保存期限までの残り日数（切り上げ）
   daysLeft: number | null;
   shareId: string | null;
+  // くわしい結果のページ（§4.12）のリンクの ID と、いま公開できるか（規約の改定の効力日から）
+  detailId: string | null;
+  canShareDetail: boolean;
   result: Result | null;
   // 軸ごとの、友達の見え方の散らばり（§7.3）。結果が出た診断だけ。保存した回答から、見るときに計算する
   spreads: (Spread | null)[] | null;
@@ -498,6 +502,42 @@ async function saveSplitMark(
   return rows[0]?.split_mark ?? mark;
 }
 
+// 結果の画面に出す中身。散らばりとくわしい分析は、保存した回答から作る（前に出た結果にも使える）。
+// 回答はその診断の問の版の番号で並んでいるので、散らばり（いまの版の問の極で数える）は、いまの版だけ
+function contentOf(
+  row: SurveyRow,
+  result: Result | null,
+  answers: number[][],
+): Pick<HostView, "spreads" | "topBehaviors" | "analysis" | "reading"> {
+  const current = row.question_version === QUESTION_VERSION;
+  const spreads = result && current ? axisSpreads(answers, result.axes) : null;
+  const analysis =
+    row.premium_at && result
+      ? analyze(
+          answers,
+          row.self_answers ? row.self_answers.map(Number) : null,
+          row.question_version,
+          shownCounts(row),
+        )
+      : null;
+  return {
+    spreads,
+    topBehaviors:
+      result && current ? topBehaviors(answers, shownCounts(row)) : null,
+    analysis,
+    reading:
+      analysis && result
+        ? deepReading(
+            result.type,
+            result.axes,
+            analysis,
+            spreads,
+            result.self?.axes ?? null,
+          )
+        : null,
+  };
+}
+
 export async function getHost(
   hostKey: string,
   now = new Date(),
@@ -510,17 +550,12 @@ export async function getHost(
   const selfAnswers = row.self_answers ? row.self_answers.map(Number) : null;
   // 確定した診断だけ結果を返す
   const result = status === "completed" ? parseResult(row.result) : null;
-  // 散らばりとくわしい分析は、保存した回答から作る（前に出た結果にも使える）。
-  // 回答はその診断の問の版の番号で並んでいるので、散らばり（いまの版の問の極で数える）は、いまの版だけ
   const answers = result ? await responseAnswers(db, row.id) : [];
-  const current = row.question_version === QUESTION_VERSION;
-  const spreads = result && current ? axisSpreads(answers, result.axes) : null;
-  const top =
-    result && current ? topBehaviors(answers, shownCounts(row)) : null;
-  const analysis =
-    premium && result
-      ? analyze(answers, selfAnswers, row.question_version, shownCounts(row))
-      : null;
+  const { spreads, topBehaviors, analysis, reading } = contentOf(
+    row,
+    result,
+    answers,
+  );
   // 売り場（§4.11）。中身を出せる問いが 1 つもない診断では売らない
   let offer: PremiumOffer | null = null;
   let support: number[] | null = null;
@@ -571,22 +606,16 @@ export async function getHost(
         )
       : null,
     shareId: row.share_id,
+    detailId: row.detail_id ?? null,
+    canShareDetail:
+      result !== null && !row.suspended_at && revisionInForce(now),
     result,
     spreads,
-    topBehaviors: top,
+    topBehaviors,
     raiseMin: raiseMinOf(row, status),
     premium,
     analysis,
-    reading:
-      analysis && result
-        ? deepReading(
-            result.type,
-            result.axes,
-            analysis,
-            spreads,
-            result.self?.axes ?? null,
-          )
-        : null,
+    reading,
     fortuneCode: premium ? (row.fortune_code ?? null) : null,
     offer,
     support,
@@ -702,7 +731,7 @@ export async function raiseTarget(
       await tx.query(
         `update surveys
          set status = 'open', target_count = $2, result = null, completed_at = null,
-             delete_at = null, share_id = null, expires_at = $3, extended = false,
+             delete_at = null, share_id = null, detail_id = null, expires_at = $3, extended = false,
              checkout_session_id = null, checkout_age = null,
              checkout_agreed_at = null, checkout_terms = null, split_mark = null
          where id = $1`,
@@ -743,6 +772,31 @@ export async function setShare(
   });
 }
 
+// くわしい結果のページ（§4.12）を公開する・やめる。公開できるのは、プライバシーポリシーの改定の効力日から
+export async function setDetailShare(
+  hostKey: string,
+  on: boolean,
+  now = new Date(),
+): Promise<{ status: HostActionStatus; detailId?: string | null }> {
+  const db = await getDb();
+  return db.transaction(async (tx) => {
+    const row = await findByHostKey(tx, hostKey, true, now);
+    if (!row) return { status: "not_found" as const };
+    if (effectiveStatus(row, now) !== "completed")
+      return { status: "not_open" as const };
+    if (on && (row.suspended_at || !revisionInForce(now)))
+      return { status: "not_open" as const };
+    if (on && row.detail_id)
+      return { status: "ok" as const, detailId: row.detail_id };
+    const detailId = on ? newId() : null;
+    await tx.query(`update surveys set detail_id = $2 where id = $1`, [
+      row.id,
+      detailId,
+    ]);
+    return { status: "ok" as const, detailId };
+  });
+}
+
 // 運営者が、報告された診断を一時停止する・元に戻す（§8.6）。どちらも何度押しても同じ結果になる。
 // 停止しても、回答・結果・公開リンクの ID は消さない。戻すと、受付中だった診断の期限を、止めていた時間だけのばす
 //（止めているあいだに定時処理で期限切れになった診断は、期限切れのまま）
@@ -772,7 +826,7 @@ export async function setSuspended(
 export async function surveyIdOfShare(shareId: string): Promise<string | null> {
   const db = await getDb();
   const { rows } = await db.query<{ id: string }>(
-    `select id from surveys where share_id = $1`,
+    `select id from surveys where share_id = $1 or detail_id = $1`,
     [shareId],
   );
   return rows[0]?.id ?? null;
@@ -819,18 +873,60 @@ export function toShared(nickname: string, result: Result): SharedView {
   };
 }
 
-export async function getShared(shareId: string): Promise<SharedView | null> {
+async function findPublic(
+  column: "share_id" | "detail_id",
+  id: string,
+): Promise<{ row: SurveyRow; result: Result } | null> {
   const db = await getDb();
   const { rows } = await db.query<SurveyRow>(
-    `select * from surveys where share_id = $1 and status = 'completed'
+    `select * from surveys where ${column} = $1 and status = 'completed'
        and suspended_at is null
        and (delete_at is null or delete_at > now())`,
-    [shareId],
+    [id],
   );
   const row = rows[0];
   const result = row ? parseResult(row.result) : null;
-  if (!row || !result) return null;
-  return toShared(row.nickname, result);
+  return row && result ? { row, result } : null;
+}
+
+export async function getShared(shareId: string): Promise<SharedView | null> {
+  const found = await findPublic("share_id", shareId);
+  return found && toShared(found.row.nickname, found.result);
+}
+
+// くわしい結果のページ（§4.12）。作った人の結果の画面と同じ中身を返す。
+// 診断の ID・期限・タコ占いの合言葉（だれかが先に使えてしまう）・答えの生の値は入れない
+export type SharedDetail = Pick<
+  HostView,
+  | "nickname"
+  | "selfAfterResult"
+  | "spreads"
+  | "topBehaviors"
+  | "analysis"
+  | "reading"
+> & { result: Result };
+
+export async function getSharedDetail(
+  detailId: string,
+): Promise<SharedDetail | null> {
+  if (!isShareId(detailId)) return null;
+  const found = await findPublic("detail_id", detailId);
+  if (!found) return null;
+  const { row, result } = found;
+  return {
+    nickname: row.nickname,
+    selfAfterResult:
+      row.self_answers !== null && Boolean(row.self_after_result),
+    result,
+    ...contentOf(row, result, await responseAnswers(await getDb(), row.id)),
+  };
+}
+
+// 公開リンクの見出しの画像（/api/og）用。中身はどちらのリンクでもタイプのカードだけ
+export async function getSharedCard(id: string): Promise<SharedView | null> {
+  const found =
+    (await findPublic("share_id", id)) ?? (await findPublic("detail_id", id));
+  return found && toShared(found.row.nickname, found.result);
 }
 
 // 2 人の結果を並べる（§4.15）。どちらも公開中のカードのときだけ、公開カードと同じ中身を返す。
